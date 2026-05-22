@@ -1,4 +1,4 @@
-# Example — React Native App
+# RNTDDNirApp — React Native App
 
 A full-featured React Native application (v0.85.3, New Architecture) with authentication, user profiles, localization (7 languages with RTL support), and a REST Countries API integration.
 
