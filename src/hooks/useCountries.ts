@@ -6,6 +6,12 @@
 import { useState, useEffect } from 'react';
 import { fetchCountries, type Country } from '../api/countriesApi';
 
+const FALLBACK_COUNTRIES: Country[] = [
+  { name: 'Australia', code: 'AU' },
+  { name: 'India', code: 'IN' },
+  { name: 'United States', code: 'US' },
+];
+
 /**
  * Return type of {@link useCountries}.
  */
@@ -52,6 +58,7 @@ export function useCountries(): UseCountriesResult {
       })
       .catch((err: unknown) => {
         if (!cancelled) {
+          setCountries(FALLBACK_COUNTRIES);
           setError(err instanceof Error ? err.message : 'Failed to load countries');
         }
       })

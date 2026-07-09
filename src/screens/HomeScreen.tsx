@@ -102,6 +102,7 @@ export default function HomeScreen({ route }: Props) {
       </Modal>
 
       <ScrollView
+      testID="home-screen"
       style={styles.container}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#4F46E5" />}>
 

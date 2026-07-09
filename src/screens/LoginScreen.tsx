@@ -52,7 +52,7 @@ export default function LoginScreen({ navigation }: Props) {
     <KeyboardAvoidingView
       style={styles.flex}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <ScrollView testID="login-screen" contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <Text style={[styles.title, textAlignStyle(isRTL)]}>{t.login.title}</Text>
           <Text style={[styles.subtitle, textAlignStyle(isRTL)]}>{t.login.subtitle}</Text>
@@ -63,6 +63,7 @@ export default function LoginScreen({ navigation }: Props) {
 
           <Text style={[styles.label, textAlignStyle(isRTL)]}>{t.auth.usernameLabel}</Text>
           <TextInput
+            testID="username-input"
             style={styles.input}
             placeholder={t.auth.usernamePlaceholder}
             placeholderTextColor="#9CA3AF"
@@ -74,15 +75,18 @@ export default function LoginScreen({ navigation }: Props) {
 
           <Text style={[styles.label, textAlignStyle(isRTL)]}>{t.auth.passwordLabel}</Text>
           <TextInput
+            testID="password-input"
             style={styles.input}
             placeholder={t.auth.passwordPlaceholder}
             placeholderTextColor="#9CA3AF"
             value={password}
             onChangeText={setPassword}
             secureTextEntry
+            autoComplete="off"
           />
 
           <TouchableOpacity
+            testID="sign-in-button"
             style={[styles.button, loading && styles.buttonDisabled]}
             onPress={handleLogin}
             disabled={loading}>
@@ -94,6 +98,7 @@ export default function LoginScreen({ navigation }: Props) {
           </TouchableOpacity>
 
           <TouchableOpacity
+            testID="register-link"
             style={styles.linkContainer}
             onPress={() => navigation.navigate('Register')}>
             <Text style={styles.linkText}>
@@ -109,7 +114,7 @@ export default function LoginScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: '#F9FAFB' },
-  container: { flexGrow: 1, justifyContent: 'center', padding: 24 },
+  container: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 80, paddingBottom: 24 },
   header: { marginBottom: 40, alignItems: 'center' },
   title: { fontSize: 32, fontWeight: '700', color: '#111827', marginBottom: 8 },
   subtitle: { fontSize: 16, color: '#6B7280' },

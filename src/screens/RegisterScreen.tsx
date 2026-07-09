@@ -5,11 +5,11 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
   ScrollView,
   ActivityIndicator,
   FlatList,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
@@ -107,8 +107,10 @@ export default function RegisterScreen({ navigation }: Props) {
       style={styles.flex}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView
+        testID="register-screen"
         contentContainerStyle={styles.container}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         nestedScrollEnabled>
         <View style={styles.header}>
           <Text style={[styles.title, textAlignStyle(isRTL)]}>{t.register.title}</Text>
@@ -121,6 +123,7 @@ export default function RegisterScreen({ navigation }: Props) {
 
           <Text style={styles.label}>{t.register.fullNameLabel}</Text>
           <TextInput
+            testID="register-name-input"
             style={styles.input}
             placeholder={t.register.fullNamePlaceholder}
             placeholderTextColor="#9CA3AF"
@@ -130,6 +133,7 @@ export default function RegisterScreen({ navigation }: Props) {
 
           <Text style={styles.label}>{t.auth.usernameLabel}</Text>
           <TextInput
+            testID="register-username-input"
             style={styles.input}
             placeholder={t.register.usernamePlaceholder}
             placeholderTextColor="#9CA3AF"
@@ -141,6 +145,7 @@ export default function RegisterScreen({ navigation }: Props) {
 
           <Text style={styles.label}>{t.register.emailLabel}</Text>
           <TextInput
+            testID="register-email-input"
             style={styles.input}
             placeholder={t.register.emailPlaceholder}
             placeholderTextColor="#9CA3AF"
@@ -152,6 +157,7 @@ export default function RegisterScreen({ navigation }: Props) {
 
           <Text style={styles.label}>{t.register.passwordLabel}</Text>
           <TextInput
+            testID="register-password-input"
             style={styles.input}
             placeholder={t.register.passwordPlaceholder}
             placeholderTextColor="#9CA3AF"
@@ -162,6 +168,7 @@ export default function RegisterScreen({ navigation }: Props) {
 
           <Text style={styles.label}>{t.register.confirmPasswordLabel}</Text>
           <TextInput
+            testID="register-confirm-input"
             style={styles.input}
             placeholder={t.register.confirmPasswordPlaceholder}
             placeholderTextColor="#9CA3AF"
@@ -240,7 +247,7 @@ export default function RegisterScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: '#F9FAFB' },
-  container: { flexGrow: 1, justifyContent: 'center', padding: 24 },
+  container: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 40, paddingBottom: 24 },
   header: { marginBottom: 40, alignItems: 'center' },
   title: { fontSize: 32, fontWeight: '700', color: '#111827', marginBottom: 8 },
   subtitle: { fontSize: 16, color: '#6B7280' },

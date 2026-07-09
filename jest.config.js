@@ -15,9 +15,11 @@ module.exports = {
   transform: {
     '^.+\\.(js|ts|tsx|mjs)$': 'babel-jest',
   },
+  testPathIgnorePatterns: ['/node_modules/', '/e2e/'],
   resolver: '<rootDir>/jest.resolver.js',
   moduleNameMapper: {
     'react-native-gesture-handler': '<rootDir>/__mocks__/react-native-gesture-handler.js',
+    'react-native-config': '<rootDir>/__mocks__/react-native-config.js',
     // msw/node has "react-native": null in its subpath exports, which prevents
     // resolution under the RN Haste environment. Map it directly to the CJS build.
     '^msw/node$': '<rootDir>/node_modules/msw/lib/node/index.js',

@@ -1,0 +1,49 @@
+{
+  "devices": {
+    "iosSim": {
+      "type": "ios.simulator",
+      "device": { "type": "iPhone 17 Pro" }
+    },
+    "androidEmu": {
+      "type": "android.emulator",
+      "device": { "avdName": "Pixel_6_API_34" }
+    }
+  },
+  "apps": {
+    "iosApp": {
+      "type": "ios.app",
+      "binaryPath": "ios/build/Build/Products/Debug-iphonesimulator/RNTDDNirApp.app",
+      "build": "FORCE_BUNDLING=1 xcodebuild -workspace ios/RNTDDNirApp.xcworkspace -scheme RNTDDNirApp -configuration Debug -sdk iphonesimulator -derivedDataPath ios/build"
+    },
+    "androidApp": {
+      "type": "android.apk",
+      "binaryPath": "android/app/build/outputs/apk/debug/app-debug.apk",
+      "build": "cd android && ./gradlew assembleDebug assembleAndroidTest -DtestBuildType=debug && cd .."
+    }
+  },
+  "configurations": {
+    "ios.debug": {
+      "device": "iosSim",
+      "app": "iosApp"
+    },
+    "android.debug": {
+      "device": "androidEmu",
+      "app": "androidApp"
+    }
+  },
+  "testRunner": {
+    "$0": "jest",
+    "args": {
+      "config": "e2e/jest.config.js",
+      "maxWorkers": 1
+    }
+  },
+  "behavior": {
+    "cleanup": { "validate": true }
+  },
+  "session": {
+    "server": "ws://localhost:8099",
+    "sessionId": "RNTDDNirApp-e2e",
+    "autoStart": true
+  }
+}
