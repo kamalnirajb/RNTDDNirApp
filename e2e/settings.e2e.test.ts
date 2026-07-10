@@ -40,7 +40,7 @@ describe('Settings screen', () => {
 
     // Navigate to Settings (the gear icon in header)
     // Settings is accessed via the header right button
-    await element(by.text('⚙️')).tap();
+    await element(by.id('settings-icon-btn')).tap();
     await expect(element(by.id('settings-screen'))).toBeVisible();
   });
 
@@ -72,7 +72,7 @@ describe('Settings screen', () => {
     await expect(element(by.id('home-screen'))).toBeVisible();
 
     // Navigate to Settings
-    await element(by.text('⚙️')).tap();
+    await element(by.id('settings-icon-btn')).tap();
     await expect(element(by.id('settings-screen'))).toBeVisible();
     await expect(element(by.text('Test User'))).toBeVisible();
   });
@@ -105,7 +105,7 @@ describe('Settings screen', () => {
     await expect(element(by.id('home-screen'))).toBeVisible();
 
     // Navigate to Settings
-    await element(by.text('⚙️')).tap();
+    await element(by.id('settings-icon-btn')).tap();
     await expect(element(by.id('settings-screen'))).toBeVisible();
     await expect(element(by.id('language-option-en'))).toBeVisible();
   });

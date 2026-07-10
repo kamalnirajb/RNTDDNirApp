@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -7,51 +7,32 @@ import {
   StyleSheet,
   ScrollView,
   ActivityIndicator,
-  FlatList,
 } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
-import { getUser, saveUser } from '../storage/userStorage';
+import { useUserStorage } from '../storage/userStorage';
 import { useCountries } from '../hooks/useCountries';
 import { useLanguage } from '../context/LanguageContext';
 import { textAlignStyle } from '../utils/rtl';
+import CountryPickerModal from '../components/CountryPickerModal';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Register'>;
 
 export default function RegisterScreen({ navigation }: Props) {
   const { t, isRTL } = useLanguage();
+  const { getUser, saveUser } = useUserStorage();
   const [username, setUsername] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [countryQuery, setCountryQuery] = useState('');
   const [selectedCountry, setSelectedCountry] = useState('');
-  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [countryPickerVisible, setCountryPickerVisible] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
   const { countries, loading: countriesLoading } = useCountries();
-
-  /** Countries that match the current search query (case-insensitive). */
-  const filteredCountries = useMemo(() => {
-    if (!countryQuery.trim()) return countries;
-    const q = countryQuery.toLowerCase();
-    return countries.filter(c => c.name.toLowerCase().includes(q));
-  }, [countries, countryQuery]);
-
-  const handleCountryQueryChange = (text: string) => {
-    setCountryQuery(text);
-    setSelectedCountry('');
-    setDropdownOpen(text.trim().length > 0);
-  };
-
-  const handleSelectCountry = (countryName: string) => {
-    setSelectedCountry(countryName);
-    setCountryQuery(countryName);
-    setDropdownOpen(false);
-  };
 
   const handleRegister = async () => {
     setError('');
@@ -175,7 +156,7 @@ export default function RegisterScreen({ navigation }: Props) {
             textContentType="none"
           />
 
-          {/* Country autocomplete */}
+          {/* Country picker */}
           <Text style={styles.label}>{t.register.countryLabel}</Text>
           {countriesLoading ? (
             <View testID="country-loading" style={styles.loadingRow}>
@@ -183,38 +164,18 @@ export default function RegisterScreen({ navigation }: Props) {
               <Text style={styles.loadingText}>{t.register.loadingCountries}</Text>
             </View>
           ) : (
-            <View style={styles.dropdownWrapper}>
-              <TextInput
-                testID="country-search-input"
-                style={styles.input}
-                placeholder={t.register.countrySearchPlaceholder}
-                placeholderTextColor="#9CA3AF"
-                value={countryQuery}
-                onChangeText={handleCountryQueryChange}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              {dropdownOpen && filteredCountries.length > 0 ? (
-                <View style={styles.dropdown}>
-                  <FlatList
-                    testID="country-dropdown"
-                    data={filteredCountries}
-                    keyExtractor={item => item.code}
-                    keyboardShouldPersistTaps="handled"
-                    nestedScrollEnabled
-                    style={styles.dropdownList}
-                    renderItem={({ item }) => (
-                      <TouchableOpacity
-                        testID={`country-option-${item.code}`}
-                        style={styles.dropdownItem}
-                        onPress={() => handleSelectCountry(item.name)}>
-                        <Text style={styles.dropdownItemText}>{item.name}</Text>
-                      </TouchableOpacity>
-                    )}
-                  />
-                </View>
-              ) : null}
-            </View>
+            <TouchableOpacity
+              testID="country-picker-trigger"
+              style={styles.codePickerBtn}
+              onPress={() => setCountryPickerVisible(true)}
+              activeOpacity={0.7}>
+              <Text
+                style={[styles.codePickerText, !selectedCountry && styles.codePickerPlaceholder]}
+                numberOfLines={1}>
+                {selectedCountry || t.register.countrySearchPlaceholder}
+              </Text>
+              <Text style={styles.codePickerChevron}>▾</Text>
+            </TouchableOpacity>
           )}
 
           <TouchableOpacity
@@ -240,6 +201,15 @@ export default function RegisterScreen({ navigation }: Props) {
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      <CountryPickerModal
+        visible={countryPickerVisible}
+        onClose={() => setCountryPickerVisible(false)}
+        onSelect={setSelectedCountry}
+        countries={countries}
+        loading={countriesLoading}
+        selectedCountry={selectedCountry}
+      />
     </View>
   );
 }
@@ -263,9 +233,18 @@ const styles = StyleSheet.create({
   successText: { color: '#16A34A', fontSize: 14, marginBottom: 12, textAlign: 'center' },
   loadingRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 18, gap: 8 },
   loadingText: { fontSize: 14, color: '#6B7280' },
-  dropdownWrapper: { position: 'relative', zIndex: 10 },
-  dropdown: { position: 'absolute', top: -4, left: 0, right: 0, zIndex: 100, backgroundColor: '#fff', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 8 },
-  dropdownList: { maxHeight: 200 },
-  dropdownItem: { paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F3F4F6' },
-  dropdownItemText: { fontSize: 15, color: '#111827' },
+  codePickerBtn: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 10,
+    padding: 14,
+    marginBottom: 18,
+    backgroundColor: '#F9FAFB',
+  },
+  codePickerText: { fontSize: 16, color: '#111827', flex: 1 },
+  codePickerPlaceholder: { color: '#9CA3AF' },
+  codePickerChevron: { color: '#6B7280', fontSize: 14 },
 });

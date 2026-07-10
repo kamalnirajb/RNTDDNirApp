@@ -17,7 +17,7 @@
 5. [M5 — Insufficient Cryptography — Encryption](#5-m5--insufficient-cryptography--encryption)
 6. [M7 — Client Code Quality — Input Sanitization](#6-m7--client-code-quality--input-sanitization)
 7. [M8 — Code Tampering — Device Security](#7-m8--code-tampering--device-security)
-8. [M9 — Insecure Data Storage — Secure Storage](#8-m9--insecure-data-storage--secure-storage)
+8. [M2 — Insecure Data Storage — Secure Storage](#8-m2--insecure-data-storage--secure-storage)
 9. [Security Checklist](#9-security-checklist)
 10. [Training Screens Navigation](#10-training-screens-navigation)
 
@@ -39,26 +39,26 @@ flowchart TD
     OWASP --> M10[M10 Extraneous Functionality]
 
     style OWASP fill:#1E1B4B,color:#fff
+    style M2 fill:#DC2626,color:#fff
     style M3 fill:#DC2626,color:#fff
     style M4 fill:#DC2626,color:#fff
     style M5 fill:#D97706,color:#fff
     style M7 fill:#D97706,color:#fff
     style M8 fill:#D97706,color:#fff
-    style M2 fill:#DC2626,color:#fff
 ```
 
 | Risk | Priority | Training Screen |
 |---|---|---|
 | M1 — Improper Platform Usage | High | — |
-| M2 — Insecure Data Storage | Critical | SecureStorageDemo |
-| M3 — Insecure Communication | Critical | SSLPinningDemo |
-| M4 — Insufficient Authentication | Critical | BiometricDemo |
-| M5 — Insufficient Cryptography | High | EncryptionDemo |
+| M2 — Insecure Data Storage | Critical | SecureStorageScreen |
+| M3 — Insecure Communication | Critical | SSLPinningScreen |
+| M4 — Insufficient Authentication | Critical | BiometricScreen |
+| M5 — Insufficient Cryptography | High | EncryptionScreen |
 | M6 — Insecure Authorization | High | — |
-| M7 — Client Code Quality | High | InputSanitizationDemo |
-| M8 — Code Tampering | Medium | DeviceSecurityDemo |
+| M7 — Client Code Quality | High | InputSanitizationScreen |
+| M8 — Code Tampering | Medium | DeviceSecurityScreen |
 | M9 — Reverse Engineering | Medium | — |
-| M10 — Extraneous Functionality | Low | DeviceSecurityDemo |
+| M10 — Extraneous Functionality | Low | — |
 
 ---
 
@@ -114,7 +114,7 @@ useEffect(() => {
 
 ## 3. M3 — Insecure Communication — SSL Pinning
 
-**Training screen:** `SSLPinningDemo`
+**Training screen:** `SSLPinningScreen`
 
 ### The threat
 
@@ -258,7 +258,7 @@ flowchart LR
 
 ## 4. M4 — Insufficient Authentication — Biometrics
 
-**Training screen:** `BiometricDemo`
+**Training screen:** `BiometricScreen`
 
 ### Installation
 
@@ -347,7 +347,7 @@ export async function loginWithBiometrics(userId: string) {
 
 ## 5. M5 — Insufficient Cryptography — Encryption
 
-**Training screen:** `EncryptionDemo`
+**Training screen:** `EncryptionScreen`
 
 ### Installation
 
@@ -427,7 +427,7 @@ function verifyPassword(input: string, stored: string, salt: string): boolean {
 
 ## 6. M7 — Client Code Quality — Input Sanitization
 
-**Training screen:** `InputSanitizationDemo`
+**Training screen:** `InputSanitizationScreen`
 
 No extra libraries needed — pure TypeScript.
 
@@ -510,7 +510,7 @@ export function useLoginForm() {
 
 ## 7. M8 — Code Tampering — Device Security
 
-**Training screen:** `DeviceSecurityDemo`
+**Training screen:** `DeviceSecurityScreen`
 
 ### Installation
 
@@ -582,9 +582,9 @@ export default function App() {
 
 ---
 
-## 8. M9 — Insecure Data Storage — Secure Storage
+## 8. M2 — Insecure Data Storage — Secure Storage
 
-**Training screen:** `SecureStorageDemo`
+**Training screen:** `SecureStorageScreen`
 
 ### Installation
 
@@ -698,15 +698,25 @@ Use this before every production release.
 
 All training screens are accessible after login via the 🔐 button in the Home screen header.
 
+| Screen | OWASP | Description |
+|---|---|---|
+| `SecurityMenuScreen` | — | Central hub — lists all security topics |
+| `SecureStorageScreen` | M2 — Insecure Data Storage | Keychain vs AsyncStorage |
+| `BiometricScreen` | M4 — Insecure Authentication | Face ID and Touch ID |
+| `EncryptionScreen` | M5 — Insufficient Cryptography | AES-256 with crypto-js |
+| `InputSanitizationScreen` | M7 — Client Code Quality | XSS and injection prevention |
+| `SSLPinningScreen` | M3 — Insecure Communication | Certificate pinning MITM demo |
+| `DeviceSecurityScreen` | M8 — Code Tampering | Jailbreak and root detection |
+
 ```mermaid
 flowchart TD
-    HOME[Home Screen] -->|tap lock icon| SM[SecurityMenu]
-    SM --> SS[SecureStorageDemo\nKeychain vs AsyncStorage]
-    SM --> BIO[BiometricDemo\nFace ID and Touch ID]
-    SM --> INP[InputSanitizationDemo\nXSS and injection prevention]
-    SM --> ENC[EncryptionDemo\nAES-256 with crypto-js]
-    SM --> SSL[SSLPinningDemo\nCertificate pinning MITM demo]
-    SM --> DEV[DeviceSecurityDemo\nJailbreak and root detection]
+    HOME[Home Screen] -->|tap lock icon| SM[SecurityMenuScreen]
+    SM --> SS[SecureStorageScreen\nM2 - Keychain vs AsyncStorage]
+    SM --> BIO[BiometricScreen\nM4 - Face ID and Touch ID]
+    SM --> INP[InputSanitizationScreen\nM7 - XSS and injection prevention]
+    SM --> ENC[EncryptionScreen\nM5 - AES-256 with crypto-js]
+    SM --> SSL[SSLPinningScreen\nM3 - Certificate pinning MITM demo]
+    SM --> DEV[DeviceSecurityScreen\nM8 - Jailbreak and root detection]
 
     style HOME fill:#4F46E5,color:#fff
     style SM fill:#1E1B4B,color:#fff
@@ -721,7 +731,7 @@ flowchart TD
 ### Adding a new security topic
 
 1. Create `src/screens/security/NewTopicScreen.tsx`
-2. Add the route to `RootStackParamList` in `AppNavigator.tsx`
-3. Register the screen in the Stack navigator
+2. Add the route to `RootStackParamList` in `src/navigation/AppNavigator.tsx`
+3. Register a `<Stack.Screen>` in the security section of the navigator (look for the `{/* ── Security training screens ── */}` comment block)
 4. Add the topic card to `TOPICS` array in `SecurityMenuScreen.tsx`
 5. Write tests in `__tests__/security/NewTopicScreen.test.tsx`

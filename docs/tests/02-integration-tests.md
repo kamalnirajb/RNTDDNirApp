@@ -132,21 +132,39 @@ afterAll(() => server.close());
 - `afterEach` resets all handlers so each test starts with a clean slate.
 - `afterAll` closes the server.
 
-**Jest configuration** (`jest.config.js` lines 7-11): MSW ships ESM-only transitive dependencies (like `@open-draft/deferred-promise` and `rettime`), so the `transformIgnorePatterns` must include `msw` to let Babel convert them to CommonJS:
+**Jest configuration** (`jest.config.js` lines 7-17): MSW ships ESM-only transitive dependencies (like `@open-draft/deferred-promise` and `rettime`), so the `transformIgnorePatterns` must include `msw` and its ESM deps to let Babel convert them to CommonJS:
 
 ```javascript
 transformIgnorePatterns: [
-  'node_modules/(?!(react-native|@react-native|...|msw|rettime|@open-draft|@mswjs|until-async)/)',
+  'node_modules/(?!(react-native|@react-native|@react-navigation|react-native-gesture-handler|react-native-reanimated|react-native-safe-area-context|react-native-screens|@react-native-async-storage|react-native-image-picker|react-native-mmkv|msw|rettime|@open-draft|@mswjs|until-async)/)',
 ],
 ```
 
-Also, the `moduleNameMapper` at line 25 maps `^msw/node$` to the CJS build because React Native's Haste resolver cannot follow MSW's subpath exports.
+The config also transforms `.mjs` files (rettime and `@open-draft` ship exclusively as `.mjs`):
+
+```javascript
+transform: {
+  '^.+\\.(js|ts|tsx|mjs)$': 'babel-jest',
+},
+```
+
+Several native modules have manual mocks registered via `moduleNameMapper` (lines 20-30 of `jest.config.js`):
 
 ```javascript
 moduleNameMapper: {
+  'react-native-gesture-handler': '<rootDir>/__mocks__/react-native-gesture-handler.js',
+  'react-native-config': '<rootDir>/__mocks__/react-native-config.js',
+  'react-native-mmkv': '<rootDir>/__mocks__/react-native-mmkv.js',
+  'react-native-sqlite-storage': '<rootDir>/__mocks__/react-native-sqlite-storage.js',
+  '@react-native-google-signin/google-signin':
+    '<rootDir>/__mocks__/@react-native-google-signin/google-signin.js',
+  // msw/node has "react-native": null in its subpath exports, which prevents
+  // resolution under the RN Haste environment. Map it directly to the CJS build.
   '^msw/node$': '<rootDir>/node_modules/msw/lib/node/index.js',
 },
 ```
+
+The `^msw/node$` mapping is essential because React Native's Haste resolver cannot follow MSW's subpath exports.
 
 **Helper function** (line 18):
 
@@ -913,7 +931,7 @@ describe('useAnnouncement', () => {
 3. **Every test covers a state transition**: loading→data, loading→error, loading→empty. This gives confidence that the UI handles every backend scenario.
 4. **Fake timers make timeout tests instant**: `jest.useFakeTimers()` + `jest.advanceTimersByTime()` simulates 5 seconds of wall-clock time in zero real time.
 5. **Error messages are part of the contract**: assert the exact error string (e.g., `'REST Countries API error: 500'`) so callers know what to catch.
-6. **Jest configuration matters**: MSW needs `transformIgnorePatterns` and `moduleNameMapper` adjustments because of ESM dependencies and React Native's Haste resolver (`jest.config.js:7-26`).
+6. **Jest configuration matters**: MSW needs `transformIgnorePatterns` and `moduleNameMapper` adjustments because of ESM dependencies and React Native's Haste resolver (`jest.config.js:7-30`).
 7. **Integration tests are fewer than unit tests** but provide higher confidence. Aim for one integration test file per backend-dependent hook or API module.
 
 ---

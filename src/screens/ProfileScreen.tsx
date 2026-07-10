@@ -17,15 +17,18 @@ import {
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
-import { getUser, saveUser, type User } from '../storage/userStorage';
+import { useUserStorage, type User } from '../storage/userStorage';
 import { CALLING_CODES, type CallingCode } from '../data/callingCodes';
+import { useCountries } from '../hooks/useCountries';
 import { useLanguage } from '../context/LanguageContext';
 import { textAlignStyle } from '../utils/rtl';
+import CountryPickerModal from '../components/CountryPickerModal';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Profile'>;
 
 export default function ProfileScreen({ route, navigation }: Props) {
   const { t, isRTL } = useLanguage();
+  const { getUser, saveUser } = useUserStorage();
   const { username } = route.params;
   const [user, setUser] = useState<User | null>(null);
   const [saving, setSaving] = useState(false);
@@ -38,6 +41,11 @@ export default function ProfileScreen({ route, navigation }: Props) {
   const [addressLine2, setAddressLine2] = useState('');
   const [addressLine3, setAddressLine3] = useState('');
   const [pincode, setPincode] = useState('');
+  const [country, setCountry] = useState('');
+
+  // Country picker state
+  const [countryPickerVisible, setCountryPickerVisible] = useState(false);
+  const { countries, loading: countriesLoading } = useCountries();
 
   // Country code picker state
   const [codePickerVisible, setCodePickerVisible] = useState(false);
@@ -59,6 +67,7 @@ export default function ProfileScreen({ route, navigation }: Props) {
     setAddressLine2(data.addressLine2 ?? '');
     setAddressLine3(data.addressLine3 ?? '');
     setPincode(data.pincode ?? '');
+    setCountry(data.country ?? '');
   }, [username]);
 
   useEffect(() => { loadUser(); }, [loadUser]);
@@ -103,6 +112,7 @@ export default function ProfileScreen({ route, navigation }: Props) {
         addressLine2,
         addressLine3,
         pincode,
+        country,
       });
       Alert.alert(t.profile.alertSavedTitle, t.profile.alertSavedMessage, [
         { text: t.common.ok, onPress: () => navigation.goBack() },
@@ -126,7 +136,7 @@ export default function ProfileScreen({ route, navigation }: Props) {
     <KeyboardAvoidingView
       style={styles.flex}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
+      <ScrollView testID="profile-screen" style={styles.container} keyboardShouldPersistTaps="handled">
 
         {/* ── Profile Photo ── */}
         <View style={styles.photoSection}>
@@ -219,6 +229,31 @@ export default function ProfileScreen({ route, navigation }: Props) {
           />
         </View>
 
+        {/* ── Section 4: Country ── */}
+        <SectionHeader title={t.home.infoCountry} />
+        <View style={styles.card}>
+          <Text style={styles.label}>{t.home.infoCountry}</Text>
+          {countriesLoading ? (
+            <View style={styles.loadingRow}>
+              <ActivityIndicator size="small" color="#4F46E5" />
+              <Text style={styles.loadingText}>{t.register.loadingCountries}</Text>
+            </View>
+          ) : (
+            <TouchableOpacity
+              testID="country-picker-trigger"
+              style={styles.codePickerBtn}
+              onPress={() => setCountryPickerVisible(true)}
+              activeOpacity={0.7}>
+              <Text
+                style={[styles.codePickerText, !country && styles.codePickerPlaceholder]}
+                numberOfLines={1}>
+                {country || t.register.countrySearchPlaceholder}
+              </Text>
+              <Text style={styles.codePickerChevron}>▾</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
         <TouchableOpacity
           testID="save-profile-btn"
           style={[styles.saveBtn, saving && styles.saveBtnDisabled]}
@@ -275,6 +310,15 @@ export default function ProfileScreen({ route, navigation }: Props) {
           />
         </View>
       </Modal>
+
+      <CountryPickerModal
+        visible={countryPickerVisible}
+        onClose={() => setCountryPickerVisible(false)}
+        onSelect={setCountry}
+        countries={countries}
+        loading={countriesLoading}
+        selectedCountry={country}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -309,8 +353,11 @@ const styles = StyleSheet.create({
 
   // Code picker
   codePickerBtn: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, padding: 13, marginBottom: 16, backgroundColor: '#F9FAFB' },
-  codePickerText: { fontSize: 15, color: '#111827', fontWeight: '600' },
+  codePickerText: { fontSize: 15, color: '#111827', fontWeight: '600', flex: 1 },
   codePickerChevron: { color: '#6B7280', fontSize: 14 },
+  codePickerPlaceholder: { color: '#9CA3AF', fontWeight: '400' },
+  loadingRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 16, gap: 8 },
+  loadingText: { fontSize: 14, color: '#6B7280' },
 
   // Save button
   saveBtn: { margin: 20, backgroundColor: '#4F46E5', borderRadius: 12, padding: 16, alignItems: 'center' },

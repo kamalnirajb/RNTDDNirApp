@@ -123,6 +123,8 @@ Add the `Client ID` to `android/app/src/main/res/values/strings.xml`:
 
 ### React Native Config (`.env`)
 
+The Google Drive adapter reads credentials from `react-native-config`, same as the rest of the app.
+
 Create or update `.env` in the project root:
 
 ```env
@@ -274,29 +276,30 @@ const data = JSON.parse(decrypted);
 
 ### Unit Tests
 
-The Google Drive adapter is mocked in tests via:
+Storage adapter conformance is tested in `__tests__/storageAdapter.unit.test.ts`. It verifies that every adapter (`asyncStorageAdapter`, `mmkvAdapter`, `localDatabaseAdapter`) correctly implements all 8 `StorageAdapter` methods. The Google Drive adapter is excluded from the shared test suite because it requires authentication — it must be tested separately.
 
-- `__mocks__/@react-native-google-signin/google-signin.js` — mocks `GoogleSignin` and `GoogleDrive`
+### Mocks
+
+The Google Drive adapter's dependencies are mocked via:
+
+- `__mocks__/@react-native-google-signin/google-signin.js` — mocks `GoogleSignin` and provides a fake `GoogleDrive.files` API
 - `__mocks__/react-native-config.js` — provides mock client ID
 
-### E2E Tests
-
-For Detox tests, the Google Sign-In flow can be mocked or bypassed by using the AsyncStorage backend instead. The storage selection screen lets you choose the backend at runtime.
-
-### Mock Contract
+The mock exports `{ GoogleSignin, GoogleDrive }` and can be required directly:
 
 ```ts
-// In your test file:
 const { GoogleSignin, GoogleDrive } = require('@react-native-google-signin/google-signin');
 
-// Simulate sign-in
 GoogleSignin.signIn.mockResolvedValue({ user: { id: 'test-user' } });
 GoogleSignin.getTokens.mockResolvedValue({ accessToken: 'mock-token' });
 
-// Simulate Drive operations
 GoogleDrive.files.list.mockResolvedValue({ files: [] });
 GoogleDrive.files.create.mockResolvedValue({ id: 'mock-file-id' });
 ```
+
+### E2E Tests
+
+For Detox tests, the Google Sign-In flow can be mocked or bypassed by choosing a local storage backend via the StorageSelectionScreen instead. The first-run picker lets you choose the backend at runtime.
 
 ---
 
@@ -327,20 +330,35 @@ Google Drive API has a default upload limit of **5 MB** per file. The app's data
 
 ## Architecture
 
+The app uses a pluggable storage architecture with a common `StorageAdapter` interface:
+
 ```
-StorageSelectionScreen
-        │
-        ▼
-  StorageContext ───── provides adapter ─────► useStorage()
-        │
-        ├── asyncStorageAdapter  (default)
-        ├── mmkvAdapter          (fast, encrypted)
-        ├── googleDriveAdapter   (cloud, AES-256)
-        └── localDatabaseAdapter (SQLite)
-                │
-                ▼
-        StorageAdapter interface
-        (setItem, getItem, removeItem, clear, etc.)
+App.tsx
+  │
+  └── <StorageProvider>                     ← wraps entire app (defined in StorageContext.tsx)
+         │
+         ├── StorageContext.tsx             ← React Context providing the active adapter
+         │     └── useStorage() hook        → { adapter, storageType, ready, setStorageType }
+         │
+         ├── userStorage.ts                 ← useUserStorage() hook bound to active adapter
+         │
+         ├── StorageSelectionScreen.tsx     ← first-run picker
+         │
+         └── Adapters:
+               ├── asyncStorageAdapter      (default)
+               ├── mmkvAdapter              (fast, encrypted)
+               ├── googleDriveAdapter       (cloud, AES-256)
+               └── localDatabaseAdapter     (SQLite)
+
+StorageAdapter interface (8 methods):
+  setItem(key, value)       persist a string
+  getItem(key)              retrieve a string (or null)
+  removeItem(key)           delete a single key
+  clear()                   remove all keys
+  getAllKeys()              list all stored keys
+  multiGet(keys)            batch-read multiple keys
+  multiSet(pairs)           batch-write multiple pairs
+  multiRemove(keys)         batch-delete multiple keys
 ```
 
-All storage operations in the app go through the `StorageAdapter` interface. The concrete backend is determined by the user's choice on the StorageSelectionScreen and persisted via AsyncStorage.
+All storage operations in the app go through the `StorageAdapter` interface. The concrete backend is determined by the user's choice on the `StorageSelectionScreen` and persisted via AsyncStorage (the only storage always available before the adapter is initialized).

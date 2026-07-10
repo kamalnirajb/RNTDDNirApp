@@ -27,7 +27,8 @@ A **unit test** verifies the smallest isolated piece of behaviour in your applic
 
 - **Pure data transformations**: sorting countries alphabetically (`src/data/callingCodes.ts`), mapping API response shapes, filtering arrays
 - **Utility functions**: helper functions like `rtlStyle()` and `textAlignStyle()` in `src/utils/rtl.ts`
-- **Data-layer logic**: reading/writing to AsyncStorage via a thin repository wrapper like `src/storage/userStorage.ts`
+- **Data-layer logic**: reading/writing via a `StorageAdapter` wrapper like `src/storage/userStorage.ts`
+- **Storage adapter conformance**: verifying every backend (AsyncStorage, MMKV, Local Database) adheres to the `StorageAdapter` interface via `src/__tests__/storageAdapter.unit.test.ts`
 - **Business logic**: validation rules, string manipulation, formatting
 - **Context providers** (light rendering): verifying that a React Context initialises with default values and responds to state changes
 
@@ -72,26 +73,33 @@ A healthy project has **lots of unit tests**, a **moderate number of integration
 
 ### 2.1 Source Code Under Test
 
-The module `src/storage/userStorage.ts` is a thin wrapper around `@react-native-async-storage/async-storage`. It exports four async functions:
+The module `src/storage/userStorage.ts` provides a thin data-access layer backed by a pluggable **StorageAdapter**. It no longer imports AsyncStorage directly — instead every function accepts an optional `adapter?: StorageAdapter` parameter, defaulting to the built-in `asyncStorageAdapter` via a `getDefaultAdapter()` helper.
 
-- **`saveUser(user)`** — serialises a `User` object to JSON and stores it under key `user_{username}` (lowercased).
-- **`getUser(username)`** — retrieves and deserialises the record, defaulting the `country` field to `''` for legacy records.
-- **`incrementLoginCount(username)`** — atomically reads, increments, and re-saves the `loginCount` field.
-- **`deleteUser(username)`** — removes the record entirely.
+The module also exports a React hook `useUserStorage()` that binds the functions to the adapter from `StorageContext`, so components never need to pass the adapter manually.
 
-Key design detail at `userStorage.ts:44`:
+It exports four async functions and one hook:
+
+- **`saveUser(user, adapter?)`** — serialises a `User` object to JSON and stores it under key `user_{username}` (lowercased).
+- **`getUser(username, adapter?)`** — retrieves and deserialises the record, defaulting the `country` field to `''` for legacy records.
+- **`incrementLoginCount(username, adapter?)`** — atomically reads, increments, and re-saves the `loginCount` field.
+- **`deleteUser(username, adapter?)`** — removes the record entirely.
+- **`useUserStorage()`** — returns `{ saveUser, getUser, incrementLoginCount, deleteUser }` pre-bound to the active adapter from context.
+
+Key design detail at `userStorage.ts:48`:
 
 ```typescript
 const key = (username: string) => `user_${username.toLowerCase()}`;
 ```
 
-This ensures case-insensitive lookups. The `getUser` function at line 60-66 uses a default-spread pattern for backward compatibility:
+This ensures case-insensitive lookups. The `getUser` function at lines 65-72 uses a default-spread pattern for backward compatibility:
 
 ```typescript
-export async function getUser(username: string): Promise<User | null> {
-  const data = await AsyncStorage.getItem(key(username));
+export async function getUser(username: string, adapter?: StorageAdapter): Promise<User | null> {
+  const store = adapter ?? getDefaultAdapter();
+  const data = await store.getItem(key(username));
   if (!data) return null;
   const parsed = JSON.parse(data) as Partial<User>;
+  // Spread defaults first so new fields are filled in for old records.
   return { country: '', ...parsed } as User;
 }
 ```
@@ -105,6 +113,7 @@ If a record was written before the `country` field existed, it gets `''` instead
 ```typescript
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { saveUser, getUser, incrementLoginCount, deleteUser } from '../src/storage/userStorage';
+import asyncStorageAdapter from '../src/storage/adapters/asyncStorageAdapter';
 
 const mockUser = {
   username: 'johndoe',
@@ -122,142 +131,147 @@ beforeEach(async () => {
 
 **Setup analysis:**
 
-- `AsyncStorage` is auto-mocked by the `@react-native/jest-preset` preset (configured in `jest.config.js` line 2: `preset: '@react-native/jest-preset'`). This means every test starts with an empty in-memory store.
+- `AsyncStorage` is mocked by the manual mock at `__mocks__/@react-native-async-storage/async-storage.js` (an in-memory store wrapped with `jest.fn()`).
+- `asyncStorageAdapter` is imported explicitly — every function call passes it as the last parameter. This keeps the tests decoupled from the `getDefaultAdapter()` fallback while still exercising real adapter code.
 - `beforeEach` calls `AsyncStorage.clear()` to guarantee isolation between tests — no test can accidentally read data written by another.
 - The `mockUser` object represents a typical registered user.
 
-#### Group 1: `saveUser` / `getUser` (lines 18-41)
+#### Group 1: `saveUser` / `getUser` (describe block at lines 19-43)
 
-**Test 1 — happy path (line 19):**
+**Test 1 — happy path (line 20):**
 
 ```typescript
 it('saves and retrieves a user', async () => {
-  await saveUser(mockUser);
-  const result = await getUser('johndoe');
+  await saveUser(mockUser, asyncStorageAdapter);
+  const result = await getUser('johndoe', asyncStorageAdapter);
   expect(result).toEqual(mockUser);
 });
 ```
 
 - **Arrange**: define `mockUser`
-- **Act**: `saveUser(mockUser)` then `getUser('johndoe')`
+- **Act**: `saveUser(mockUser, asyncStorageAdapter)` then `getUser('johndoe', asyncStorageAdapter)`
 - **Assert**: the retrieved object deep-equals what was saved
 - **Why unit?** Everything runs against an in-memory mock of AsyncStorage. No real disk I/O, no network.
 
-**Test 2 — not-found (line 25):**
+**Test 2 — not-found (line 26):**
 
 ```typescript
 it('returns null for unknown username', async () => {
-  const result = await getUser('nobody');
+  const result = await getUser('nobody', asyncStorageAdapter);
   expect(result).toBeNull();
 });
 ```
 
 Tests that `getUser` returns `null` (not `undefined`, not an empty object) when no record exists.
 
-**Test 3 — case-insensitivity (line 30):**
+**Test 3 — case-insensitivity (line 31):**
 
 ```typescript
 it('is case-insensitive for username key', async () => {
-  await saveUser({ ...mockUser, username: 'JohnDoe' });
-  const result = await getUser('johndoe');
+  await saveUser({ ...mockUser, username: 'JohnDoe' }, asyncStorageAdapter);
+  const result = await getUser('johndoe', asyncStorageAdapter);
   expect(result).not.toBeNull();
 });
 ```
 
-This validates the `key()` helper at `userStorage.ts:44`. The username is stored as `user_johndoe` but retrieved with `johndoe`. The spread operator creates a modified copy to avoid mutating the shared `mockUser`.
+This validates the `key()` helper at `userStorage.ts:48`. The username is stored as `user_johndoe` but retrieved with `johndoe`. The spread operator creates a modified copy to avoid mutating the shared `mockUser`.
 
-**Test 4 — overwrite (line 36):**
+**Test 4 — overwrite (line 37):**
 
 ```typescript
 it('overwrites existing user on re-save', async () => {
-  await saveUser(mockUser);
-  await saveUser({ ...mockUser, name: 'Jane Doe' });
-  const result = await getUser('johndoe');
+  await saveUser(mockUser, asyncStorageAdapter);
+  await saveUser({ ...mockUser, name: 'Jane Doe' }, asyncStorageAdapter);
+  const result = await getUser('johndoe', asyncStorageAdapter);
   expect(result?.name).toBe('Jane Doe');
 });
 ```
 
 Verifies that re-saving with the same key replaces the previous record rather than merging. The optional chaining `result?.name` provides a clear error if `result` is unexpectedly `null`.
 
-#### Group 2: `incrementLoginCount` (lines 44-62)
+#### Group 2: `incrementLoginCount` (describe block at lines 45-63)
 
-**Test 5 — single increment (line 45):**
+**Test 5 — single increment (line 46):**
 
 ```typescript
 it('increments loginCount by 1', async () => {
-  await saveUser(mockUser);
-  const updated = await incrementLoginCount('johndoe');
+  await saveUser(mockUser, asyncStorageAdapter);
+  const updated = await incrementLoginCount('johndoe', asyncStorageAdapter);
   expect(updated?.loginCount).toBe(1);
 });
 ```
 
 Returns the updated user so callers can display it immediately without a second read.
 
-**Test 6 — cumulative persistence (line 51):**
+**Test 6 — cumulative persistence (line 52):**
 
 ```typescript
 it('persists the incremented count', async () => {
-  await saveUser(mockUser);
-  await incrementLoginCount('johndoe');
-  await incrementLoginCount('johndoe');
-  const result = await getUser('johndoe');
+  await saveUser(mockUser, asyncStorageAdapter);
+  await incrementLoginCount('johndoe', asyncStorageAdapter);
+  await incrementLoginCount('johndoe', asyncStorageAdapter);
+  const result = await getUser('johndoe', asyncStorageAdapter);
   expect(result?.loginCount).toBe(2);
 });
 ```
 
 Proves that the incremented value is actually persisted to storage (the mock store) — not just returned in memory.
 
-**Test 7 — not-found (line 59):**
+**Test 7 — not-found (line 60):**
 
 ```typescript
 it('returns null for unknown username', async () => {
-  const result = await incrementLoginCount('nobody');
+  const result = await incrementLoginCount('nobody', asyncStorageAdapter);
   expect(result).toBeNull();
 });
 ```
 
 Consistent with `getUser`, the function returns `null` when the username does not exist.
 
-#### Group 3: `deleteUser` (lines 65-71)
+#### Group 3: `deleteUser` (describe block at lines 66-72)
 
-**Test 8 (line 66):**
+**Test 8 (line 67):**
 
 ```typescript
 it('removes the user from storage', async () => {
-  await saveUser(mockUser);
-  await deleteUser('johndoe');
-  const result = await getUser('johndoe');
+  await saveUser(mockUser, asyncStorageAdapter);
+  await deleteUser('johndoe', asyncStorageAdapter);
+  const result = await getUser('johndoe', asyncStorageAdapter);
   expect(result).toBeNull();
 });
 ```
 
 Standard create-delete-verify pattern. After `deleteUser`, `getUser` must return `null`.
 
-#### Group 4: `country` field (lines 74-104)
+#### Group 4: `country` field (describe block at lines 75-105)
 
-**Test 9 — happy path (line 75):**
+**Test 9 — happy path (line 76):**
 
 ```typescript
 it('saves and retrieves the country field', async () => {
-  await saveUser({ ...mockUser, country: 'Canada' });
-  const result = await getUser('johndoe');
+  await saveUser({ ...mockUser, country: 'Canada' }, asyncStorageAdapter);
+  const result = await getUser('johndoe', asyncStorageAdapter);
   expect(result?.country).toBe('Canada');
 });
 ```
 
-**Test 10 — backward compatibility with legacy records (line 81):**
+**Test 10 — backward compatibility with legacy records (line 82):**
 
 ```typescript
 it('returns empty string for country on legacy records that have no country field', async () => {
+  // Simulate a record written before the country field was introduced
+  // by storing raw JSON without the "country" key.
   const legacyRecord = {
     username: 'legacyuser',
     name: 'Legacy User',
     email: 'legacy@example.com',
     password: 'pass123',
     loginCount: 5,
+    // NOTE: no "country" key
   };
   await AsyncStorage.setItem('user_legacyuser', JSON.stringify(legacyRecord));
-  const result = await getUser('legacyuser');
+
+  const result = await getUser('legacyuser', asyncStorageAdapter);
   expect(result).not.toBeNull();
   expect(result?.country).toBe('');
 });
@@ -265,12 +279,12 @@ it('returns empty string for country on legacy records that have no country fiel
 
 This is an **excellent example of a migration test**. It simulates data written by an older version of the app that did not include the `country` field. The test writes raw JSON via `AsyncStorage.setItem` (bypassing `saveUser`), then reads through the public API to verify the default kicks in. This gives confidence that users who installed v1.0 will not crash after upgrading to v1.1.
 
-**Test 11 — preserve country on increment (line 99):**
+**Test 11 — preserve country on increment (line 100):**
 
 ```typescript
 it('preserves an existing country value when incrementing login count', async () => {
-  await saveUser({ ...mockUser, country: 'Zimbabwe' });
-  const updated = await incrementLoginCount('johndoe');
+  await saveUser({ ...mockUser, country: 'Zimbabwe' }, asyncStorageAdapter);
+  const updated = await incrementLoginCount('johndoe', asyncStorageAdapter);
   expect(updated?.country).toBe('Zimbabwe');
 });
 ```
@@ -363,7 +377,7 @@ When a schema evolves, write a test that simulates old data:
 // Simulate a v1 record that lacked the "country" field
 const legacyRecord = { username: 'legacyuser', name: 'Legacy', ... };
 await AsyncStorage.setItem('user_legacyuser', JSON.stringify(legacyRecord));
-const result = await getUser('legacyuser');
+const result = await getUser('legacyuser', asyncStorageAdapter);
 expect(result?.country).toBe('');  // defaulted, not undefined
 ```
 
@@ -377,8 +391,8 @@ import { key } from '../src/storage/userStorage';
 expect(key('John')).toBe('user_john');
 
 // GOOD — test the observable behaviour
-await saveUser({ ...mockUser, username: 'JohnDoe' });
-const result = await getUser('johndoe');
+await saveUser({ ...mockUser, username: 'JohnDoe' }, asyncStorageAdapter);
+const result = await getUser('johndoe', asyncStorageAdapter);
 expect(result).not.toBeNull();
 ```
 
@@ -408,14 +422,14 @@ beforeEach(async () => {
 ```typescript
 // BROKEN — missing await
 it('saves user', () => {
-  saveUser(mockUser);  // returns a promise that is not awaited
+  saveUser(mockUser, asyncStorageAdapter);  // returns a promise that is not awaited
   expect(true).toBe(true);  // always passes
 });
 
 // FIXED
 it('saves user', async () => {
-  await saveUser(mockUser);
-  const result = await getUser('johndoe');
+  await saveUser(mockUser, asyncStorageAdapter);
+  const result = await getUser('johndoe', asyncStorageAdapter);
   expect(result).toEqual(mockUser);
 });
 ```
@@ -431,7 +445,7 @@ Enable the Jest ESLint rule `jest/valid-expect` to catch these.
 jest.mock('../src/storage/userStorage');
 const { saveUser } = require('../src/storage/userStorage');
 
-// GOOD — let the real module run against the auto-mocked AsyncStorage
+// GOOD — let the real module run against the mocked AsyncStorage
 import { saveUser } from '../src/storage/userStorage';
 ```
 
@@ -441,15 +455,15 @@ Jest runs `describe` blocks in file order but `it` blocks in random order within
 
 ```typescript
 // BAD — depends on a previous test's side effect
-it('creates user', async () => { await saveUser(mockUser); });
+it('creates user', async () => { await saveUser(mockUser, asyncStorageAdapter); });
 it('reads user', async () => {
-  const result = await getUser('johndoe');  // assumes previous test ran first
+  const result = await getUser('johndoe', asyncStorageAdapter);  // assumes previous test ran first
 });
 
 // GOOD — each test sets up its own data
 it('reads user after save', async () => {
-  await saveUser(mockUser);
-  const result = await getUser('johndoe');
+  await saveUser(mockUser, asyncStorageAdapter);
+  const result = await getUser('johndoe', asyncStorageAdapter);
   expect(result).toEqual(mockUser);
 });
 ```
@@ -548,12 +562,13 @@ The provider reads a saved language from AsyncStorage on mount, exposes `setLang
 6. **Write migration tests** for backward compatibility when schemas evolve — simulate old data and verify defaults.
 7. **Avoid testing implementation details**. Test the public API — what the user of the module calls.
 8. **Unit tests are the base of the testing trophy**: many, fast, reliable. Every pure utility and data-access layer should have them.
+9. **Adapter pattern keeps tests decoupled**: the `asyncStorageAdapter` parameter lets tests inject any backend without changing function signatures.
 
 ---
 
 ## Quiz Questions
 
-**Q1**: Why does `getUser` at `userStorage.ts:65` use `{ country: '', ...parsed }` instead of just `parsed as User`?
+**Q1**: Why does `getUser` at `userStorage.ts:70` use `{ country: '', ...parsed }` instead of just `parsed as User`?
 
 <details>
 <summary>Answer</summary>
@@ -585,5 +600,5 @@ It first writes `'mr'` directly to AsyncStorage via `AsyncStorage.setItem('langu
 
 <details>
 <summary>Answer</summary>
-The test should assert `expect(result).toBeNull()`. This matches the contract defined in `userStorage.ts:72-77`: if `getUser` returns `null` (user does not exist), `incrementLoginCount` returns `null` immediately. Callers can check for `null` to show a "user not found" error.
+The test should assert `expect(result).toBeNull()`. This matches the contract defined in `userStorage.ts:78-85`: if `getUser` returns `null` (user does not exist), `incrementLoginCount` returns `null` immediately. Callers can check for `null` to show a "user not found" error.
 </details>

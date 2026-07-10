@@ -8,7 +8,7 @@
 ## Table of Contents
 
 1. [Why This Stack](#1-why-this-stack)
-2. [Testing Pyramid for React Native](#2-testing-pyramid-for-react-native)
+2. [Testing Trophy for React Native](#2-testing-trophy-for-react-native)
 3. [Prerequisites](#3-prerequisites)
 4. [Step 1 — Install Packages](#4-step-1--install-packages)
 5. [Step 2 — Configure Jest](#5-step-2--configure-jest)
@@ -47,20 +47,38 @@ flowchart LR
 
 ---
 
-## 2. Testing Pyramid for React Native
+## 2. Testing Trophy for React Native
+
+This project uses a **Testing Trophy** model instead of a traditional pyramid. The trophy emphasizes that **component and integration tests provide the highest confidence**, while unit tests form a solid foundation. Mock tests verify contracts between layers.
+
+For the full breakdown of each level, see [Test_Levels_Training_Guide.md](Test_Levels_Training_Guide.md).
 
 ```mermaid
 flowchart TD
-    A["🔺 Layer 3 — Component Tests\nRender screens with RNTL\nMock navigation · Mock hooks\nIntegrates storage + API mocks\n~60% of test budget"] 
-    B["🔸 Layer 2 — API / Integration Tests\nReal fetch() intercepted by MSW\nTest request · response · error paths\n~25% of test budget"]
-    C["🔹 Layer 1 — Unit Tests\nPure functions · utilities\nStorage helpers · formatters\n~15% of test budget"]
+    E2E["🔭 Level 5 — End-to-End Tests\nFull app on device/emulator\nDetox · slowest · fewest\n~5% of test budget"]
+    INT["🔗 Level 2 — Integration Tests\nMultiple modules together\nMSW + real code\n~20% of test budget"]
+    COMP["🖥 Level 3 — Component Tests\nScreens with RNTL\nUser interactions\n~40% of test budget"]
+    MOCK["🎭 Level 4 — Mock Tests\nContract verification\nMock behaviour checks\n~10% of test budget"]
+    UNIT["⚡ Level 1 — Unit Tests\nPure functions · utilities\nStorage helpers · formatters\n~25% of test budget"]
 
-    C --> B --> A
+    UNIT --> COMP --> INT --> E2E
+    MOCK -.->|supports| INT
+    MOCK -.->|supports| COMP
 
-    style A fill:#4F46E5,color:#fff
-    style B fill:#0891B2,color:#fff
-    style C fill:#059669,color:#fff
+    style UNIT fill:#059669,color:#fff
+    style COMP fill:#4F46E5,color:#fff
+    style INT fill:#0891B2,color:#fff
+    style MOCK fill:#7C3AED,color:#fff
+    style E2E fill:#DC2626,color:#fff
 ```
+
+| Level | What it tests | Tools | Speed | Typical Count |
+|---|---|---|---|---|
+| **Level 1 — Unit** | Single function in isolation | Jest | ~1ms | Many |
+| **Level 2 — Integration** | Multiple modules working together (API + network) | Jest + MSW | ~50ms | Some |
+| **Level 3 — Component** | UI screens from user's perspective | Jest + RNTL | ~100ms | Many |
+| **Level 4 — Mock** | Contract between layers, mock behaviour | Jest | ~5ms | Targeted |
+| **Level 5 — E2E** | Full app on real device/emulator | Detox / Maestro | ~30s | Fewest |
 
 ---
 
@@ -93,19 +111,21 @@ npm install --save-dev \
   @types/react-test-renderer \
   @testing-library/react-native \
   @testing-library/jest-native \
-  msw
+  msw \
+  detox
 ```
 
-### Version reference (React Native 0.73 – 0.85)
+### Version reference (React Native 0.73 – 0.86)
 
 | Package | Recommended version | Notes |
 |---|---|---|
 | `jest` | `^29.6` | v29 is required by `@react-native/jest-preset` |
-| `@react-native/jest-preset` | match your RN version | e.g. `0.85.3` for RN 0.85 |
+| `@react-native/jest-preset` | match your RN version | e.g. `0.86.0` for RN 0.86 |
 | `react-test-renderer` | match your `react` version | e.g. `19.2.3` for React 19 |
 | `@testing-library/react-native` | `^13.x` | RNTL v13 for React 19 |
 | `@testing-library/jest-native` | `^5.4` | Custom matchers |
 | `msw` | `^2.x` | v2 has the Node adapter needed for Jest |
+| `detox` | `^20.x` | E2E testing on real devices/emulators |
 
 > **Important:** `react-test-renderer` must be the **exact same version** as `react` in your `dependencies`. Mismatches cause cryptic hook errors.
 
@@ -126,47 +146,50 @@ module.exports = {
 
   // Files that run after the test framework is installed.
   // Order matters: jest-native matchers must load before any test file.
+  // jest.setup.language.ts mocks useLanguage + useStorage globally.
   setupFilesAfterEnv: [
     '@testing-library/jest-native/extend-expect',
-    // Add your own global setup files here (see Step 4)
+    '<rootDir>/jest.setup.language.ts',
   ],
 
   // Tell Babel to transform ESM packages that Jest can't handle natively.
   // Extend this list whenever you add a package that ships ESM-only.
   transformIgnorePatterns: [
-    'node_modules/(?!(' + [
-      'react-native',
-      '@react-native',
-      '@react-navigation',
-      'react-native-gesture-handler',
-      'react-native-reanimated',
-      'react-native-safe-area-context',
-      'react-native-screens',
-      '@react-native-async-storage',
-      'msw',
-      'rettime',
-      '@open-draft',
-      '@mswjs',
-      'until-async',
-      // Add your own ESM-only packages here
-    ].join('|') + ')/)',
+    'node_modules/(?!(react-native|@react-native|@react-navigation|' +
+    'react-native-gesture-handler|react-native-reanimated|' +
+    'react-native-safe-area-context|react-native-screens|' +
+    '@react-native-async-storage|react-native-image-picker|' +
+    'react-native-mmkv|msw|rettime|@open-draft|@mswjs|until-async)/)',
   ],
 
-  // Transform .mjs files too (some MSW deps ship exclusively as .mjs)
+  // Transform .mjs files too (rettime and @open-draft/deferred-promise
+  // ship exclusively as .mjs and would otherwise be skipped by babel-jest).
   transform: {
     '^.+\\.(js|ts|tsx|mjs)$': 'babel-jest',
   },
 
-  // Where Jest looks for test files
-  testMatch: [
-    '**/__tests__/**/*.[jt]s?(x)',
-    '**/?(*.)+(spec|test).[jt]s?(x)',
-  ],
+  // Ignore e2e folder (Detox tests run separately)
+  testPathIgnorePatterns: ['/node_modules/', '/e2e/'],
+
+  // Custom resolver to strip "react-native" export condition from MSW
+  resolver: '<rootDir>/jest.resolver.js',
 
   // Map native modules that can't run in Node to manual mocks
   moduleNameMapper: {
-    // Add entries for native modules that have no Jest mock built-in
-    // Example: 'react-native-gesture-handler': '<rootDir>/__mocks__/react-native-gesture-handler.js',
+    'react-native-gesture-handler':
+      '<rootDir>/__mocks__/react-native-gesture-handler.js',
+    'react-native-config':
+      '<rootDir>/__mocks__/react-native-config.js',
+    'react-native-mmkv':
+      '<rootDir>/__mocks__/react-native-mmkv.js',
+    'react-native-sqlite-storage':
+      '<rootDir>/__mocks__/react-native-sqlite-storage.js',
+    '@react-native-google-signin/google-signin':
+      '<rootDir>/__mocks__/@react-native-google-signin/google-signin.js',
+    // msw/node has "react-native": null in its subpath exports, which prevents
+    // resolution under the RN Haste environment. Map it directly to the CJS build.
+    '^msw/node$':
+      '<rootDir>/node_modules/msw/lib/node/index.js',
   },
 };
 ```
@@ -241,25 +264,62 @@ Already included in the `transformIgnorePatterns` list in Step 2. Confirm `msw`,
 
 ## 7. Step 4 — Global Test Setup Files
 
-These files run before every test in every suite.
+These files run before every test in every suite. This project uses two setup files.
 
-### `jest.setup.native.ts` — Extend Jest matchers
+### `jest.setup.language.ts` — Mock Language + Storage Contexts
+
+This is the **primary setup file** loaded via `setupFilesAfterEnv`. It mocks `useLanguage` and `useStorage` so all screen tests get English by default and a working storage adapter without needing Provider wrappers.
 
 ```ts
-// jest.setup.native.ts
-// Re-exported by @testing-library/jest-native/extend-expect — already handled
-// by the setupFilesAfterEnv entry in jest.config.js.
-// Add any other global setup here, e.g. silence known console.error noise:
+// jest.setup.language.ts
+/**
+ * Global Jest setup — mock useLanguage and useStorage so all screen tests
+ * get English by default and a working storage adapter without needing
+ * LanguageProvider or StorageProvider wrappers.
+ */
+jest.mock('./src/context/LanguageContext', () => {
+  const { translations } = require('./src/localization/index');
+  return {
+    useLanguage: jest.fn(() => ({
+      language: 'en',
+      t: translations.en,
+      isRTL: false,
+      setLanguage: jest.fn(),
+    })),
+    LanguageProvider: ({ children }) => children,
+  };
+});
 
-beforeEach(() => {
-  jest.clearAllMocks();
+jest.mock('./src/storage/StorageContext', () => {
+  const AsyncStorage =
+    require('@react-native-async-storage/async-storage').default;
+  const defaultAdapter = {
+    setItem: (k, v) => AsyncStorage.setItem(k, v),
+    getItem: (k) => AsyncStorage.getItem(k),
+    removeItem: (k) => AsyncStorage.removeItem(k),
+    clear: () => AsyncStorage.clear(),
+    getAllKeys: () => AsyncStorage.getAllKeys(),
+    multiGet: (keys) => AsyncStorage.multiGet(keys),
+    multiSet: (pairs) => AsyncStorage.multiSet(pairs),
+    multiRemove: (keys) => AsyncStorage.multiRemove(keys),
+  };
+  return {
+    useStorage: jest.fn(() => ({
+      adapter: defaultAdapter,
+      storageType: 'async-storage',
+      ready: true,
+      setStorageType: jest.fn(),
+    })),
+    StorageProvider: ({ children }) => children,
+  };
 });
 ```
 
+> **Why this matters:** Without this setup, every component test would need to wrap its render in `<LanguageProvider>` and `<StorageProvider>`. This file eliminates that boilerplate.
+
 ### `jest.setup.msw.ts` — Shared MSW server (optional global approach)
 
-Use this if you want a single MSW server shared across all suites.
-Alternatively, create a local server per test file (shown in Step 6).
+Use this if you want a single MSW server shared across all suites. Alternatively, create a local server per test file (shown in Step 6).
 
 ```ts
 // jest.setup.msw.ts
@@ -277,6 +337,7 @@ To use globally, add to `jest.config.js`:
 ```js
 setupFilesAfterEnv: [
   '@testing-library/jest-native/extend-expect',
+  '<rootDir>/jest.setup.language.ts',
   '<rootDir>/jest.setup.msw.ts',
 ],
 ```
@@ -293,8 +354,13 @@ Native modules (camera, storage, biometrics, etc.) have no JavaScript implementa
 __mocks__/
 ├── @react-native-async-storage/
 │   └── async-storage.js      ← auto-discovered by Jest
+├── @react-native-google-signin/
+│   └── google-signin.js      ← Google Sign-In + Google Drive mock
+├── react-native-gesture-handler.js
 ├── react-native-image-picker.js
-└── react-native-gesture-handler.js
+├── react-native-config.js
+├── react-native-mmkv.js      ← MMKV key-value storage mock
+└── react-native-sqlite-storage.js  ← SQLite database mock
 ```
 
 The `__mocks__/` folder goes at the **project root** (same level as `package.json`).
@@ -390,6 +456,152 @@ export const launchImageLibrary = jest.fn();
 
 ---
 
+### Mock: react-native-config
+
+```js
+// __mocks__/react-native-config.js
+export default {
+  COUNTRIES_API_URL: 'https://restcountries.com/v3.1/all?fields=name,cca2',
+  ANNOUNCEMENT_API_URL: 'https://api.example.com/v1/announcement',
+};
+```
+
+---
+
+### Mock: react-native-mmkv
+
+In-memory mock for the MMKV key-value storage library:
+
+```js
+// __mocks__/react-native-mmkv.js
+const store = {};
+
+const MMKV = jest.fn().mockImplementation(() => ({
+  set: jest.fn((key, value) => { store[key] = value; }),
+  get: jest.fn(key => store[key] ?? undefined),
+  getString: jest.fn(key => store[key] ?? undefined),
+  getNumber: jest.fn(key => Number(store[key]) || 0),
+  getBoolean: jest.fn(key => store[key] === 'true'),
+  delete: jest.fn(key => { delete store[key]; }),
+  contains: jest.fn(key => key in store),
+  clearAll: jest.fn(() => { Object.keys(store).forEach(k => delete store[k]); }),
+  getAllKeys: jest.fn(() => Object.keys(store)),
+}));
+
+module.exports = { MMKV };
+```
+
+---
+
+### Mock: react-native-sqlite-storage
+
+In-memory mock for SQLite operations — simulates key-value store behaviour via SQL:
+
+```js
+// __mocks__/react-native-sqlite-storage.js
+let store = {};
+
+const mockTx = {
+  executeSql: jest.fn((sql, params, success) => {
+    const result = { rows: { length: 0, item: (i) => ({}) } };
+
+    if (sql.includes('INSERT OR REPLACE')) {
+      const key = params[0];
+      const value = params[1];
+      store[key] = value;
+      success?.(mockTx, result);
+    } else if (sql.includes('SELECT') && sql.includes('WHERE key = ?')) {
+      const key = params[0];
+      if (key in store) {
+        result.rows = {
+          length: 1,
+          item: () => ({ value: store[key] }),
+        };
+      }
+      success?.(mockTx, result);
+    } else if (sql.includes('SELECT key FROM kv_store')) {
+      const keys = Object.keys(store);
+      result.rows = {
+        length: keys.length,
+        item: (i) => ({ key: keys[i] }),
+      };
+      success?.(mockTx, result);
+    } else if (sql.includes('SELECT key, value FROM')) {
+      const pairs = Object.entries(store);
+      result.rows = {
+        length: pairs.length,
+        item: (i) => ({ key: pairs[i][0], value: pairs[i][1] }),
+      };
+      success?.(mockTx, result);
+    } else if (sql.includes('DELETE')) {
+      if (sql.includes('WHERE key IN')) {
+        params.forEach(k => { delete store[k]; });
+      } else if (sql.includes('WHERE key = ?')) {
+        delete store[params[0]];
+      } else {
+        store = {};
+      }
+      success?.(mockTx, result);
+    } else if (sql.includes('CREATE TABLE')) {
+      success?.(mockTx, result);
+    }
+  }),
+};
+
+const db = {
+  transaction: jest.fn((callback) => callback(mockTx)),
+};
+
+module.exports = {
+  default: {
+    openDatabase: jest.fn(() => db),
+    clearStore: jest.fn(() => { store = {}; }),
+  },
+  openDatabase: jest.fn(() => db),
+};
+```
+
+---
+
+### Mock: @react-native-google-signin/google-signin
+
+In-memory mock for Google Sign-In and Google Drive APIs:
+
+```js
+// __mocks__/@react-native-google-signin/google-signin.js
+const GoogleSignin = {
+  signIn: jest.fn().mockResolvedValue({
+    user: { id: 'mock-user-id', name: 'Mock User', email: 'mock@test.com' },
+  }),
+  signOut: jest.fn().mockResolvedValue(undefined),
+  isSignedIn: jest.fn().mockResolvedValue(false),
+  getTokens: jest.fn().mockResolvedValue({
+    accessToken: 'mock-access-token',
+    idToken: 'mock-id-token',
+  }),
+  hasPlayServices: jest.fn().mockResolvedValue(true),
+  configure: jest.fn(),
+  addScopes: jest.fn().mockReturnThis(),
+  signInSilently: jest.fn().mockResolvedValue({
+    user: { id: 'mock-user-id' },
+  }),
+};
+
+const GoogleDrive = {
+  accessToken: null,
+  files: {
+    list: jest.fn().mockResolvedValue({ files: [] }),
+    get: jest.fn().mockResolvedValue(''),
+    create: jest.fn().mockResolvedValue({ id: 'mock-file-id' }),
+    update: jest.fn().mockResolvedValue({ id: 'mock-file-id' }),
+  },
+};
+
+module.exports = { GoogleSignin, GoogleDrive };
+```
+
+---
+
 ### Mock: react-navigation (in-test, not file-based)
 
 Navigation mocks are usually done per-test-file because each screen gets different navigation props:
@@ -429,18 +641,19 @@ jest.mock('@react-navigation/native', () => {
 
 ```
 __tests__/
-├── userStorage.test.ts        ← Layer 1: unit tests
-├── myApi.test.ts              ← Layer 2: API tests (MSW)
-├── LoginScreen.test.tsx       ← Layer 3: component tests
-└── HomeScreen.test.tsx
+├── userStorage.unit.test.ts          ← Level 1: unit tests
+├── countriesApi.integration.test.ts  ← Level 2: integration tests (MSW)
+├── LoginScreen.component.test.tsx    ← Level 3: component tests (RNTL)
+├── asyncStorage.mock.test.ts         ← Level 4: mock tests
+└── e2e/                              ← Level 5: E2E tests (Detox)
 ```
 
 ---
 
-### Layer 1: Unit Test (pure function)
+### Level 1: Unit Test (pure function)
 
 ```ts
-// __tests__/userStorage.test.ts
+// __tests__/userStorage.unit.test.ts
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { saveUser, getUser } from '../src/storage/userStorage';
 
@@ -476,10 +689,10 @@ describe('userStorage', () => {
 
 ---
 
-### Layer 2: API Test (MSW)
+### Level 2: Integration Test (MSW)
 
 ```ts
-// __tests__/myApi.test.ts
+// __tests__/announcementApi.integration.test.ts
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { fetchAnnouncement } from '../src/api/announcementApi';
@@ -521,10 +734,10 @@ describe('fetchAnnouncement', () => {
 
 ---
 
-### Layer 3: Component Test (RNTL)
+### Level 3: Component Test (RNTL)
 
 ```tsx
-// __tests__/LoginScreen.test.tsx
+// __tests__/LoginScreen.component.test.tsx
 import React from 'react';
 import { render, fireEvent, waitFor, screen } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -657,10 +870,17 @@ Update `package.json`:
 ```json
 {
   "scripts": {
-    "test": "jest",
-    "test:watch": "jest --watch",
-    "test:coverage": "jest --coverage",
-    "test:ci": "jest --no-coverage --forceExit --ci",
+    "test": "NODE_OPTIONS='--no-warnings' jest",
+    "test:watch": "NODE_OPTIONS='--no-warnings' jest --watch",
+    "test:coverage": "NODE_OPTIONS='--no-warnings' jest --coverage",
+    "test:ci": "NODE_OPTIONS='--no-warnings' jest --ci --forceExit --runInBand",
+    "test:file": "jest --testPathPattern",
+    "test:unit": "NODE_OPTIONS='--no-warnings' jest --testPathPattern='\\.unit\\.test\\.'",
+    "test:integration": "NODE_OPTIONS='--no-warnings' jest --testPathPattern='\\.integration\\.test\\.'",
+    "test:component": "NODE_OPTIONS='--no-warnings' jest --testPathPattern='\\.component\\.test\\.'",
+    "test:mock": "NODE_OPTIONS='--no-warnings' jest --passWithNoTests --testPathPattern='\\.mock\\.test\\.'",
+    "test:e2e": "detox test --configuration ios.debug",
+    "e2e:build": "detox build --configuration ios.debug",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit"
   }
@@ -673,6 +893,11 @@ Update `package.json`:
 | `npm run test:watch` | While writing tests — re-runs on save |
 | `npm run test:coverage` | Before PRs — shows coverage report |
 | `npm run test:ci` | In CI pipelines — no interactive prompts |
+| `npm run test:unit` | Run only Level 1 unit tests (`*.unit.test.*`) |
+| `npm run test:integration` | Run only Level 2 integration tests (`*.integration.test.*`) |
+| `npm run test:component` | Run only Level 3 component tests (`*.component.test.*`) |
+| `npm run test:mock` | Run only Level 4 mock tests (`*.mock.test.*`) |
+| `npm run test:e2e` | Run Level 5 E2E tests on iOS simulator (Detox) |
 | `npm run typecheck` | Check TypeScript without building |
 
 ---
@@ -863,18 +1088,27 @@ moduleNameMapper: {
 
 ```
 project-root/
-├── jest.config.js              ← Jest configuration
-├── jest.resolver.js            ← ESM/CJS resolver fix for MSW
-├── jest.setup.msw.ts           ← Optional: shared MSW server
+├── jest.config.js                          ← Jest configuration
+├── jest.resolver.js                        ← ESM/CJS resolver fix for MSW
+├── jest.setup.language.ts                  ← Global: mocks useLanguage + useStorage
+├── jest.setup.msw.ts                       ← Optional: shared MSW server
 ├── __mocks__/
 │   ├── @react-native-async-storage/
-│   │   └── async-storage.js   ← In-memory AsyncStorage mock
+│   │   └── async-storage.js               ← In-memory AsyncStorage mock
+│   ├── @react-native-google-signin/
+│   │   └── google-signin.js               ← Google Sign-In + Drive mock
+│   ├── react-native-config.js              ← Environment config mock
 │   ├── react-native-gesture-handler.js
-│   └── react-native-image-picker.js
-└── __tests__/
-    ├── myUtil.test.ts           ← Layer 1: unit
-    ├── myApi.test.ts            ← Layer 2: API (MSW)
-    └── MyScreen.test.tsx        ← Layer 3: component (RNTL)
+│   ├── react-native-image-picker.js
+│   ├── react-native-mmkv.js               ← MMKV storage mock
+│   └── react-native-sqlite-storage.js     ← SQLite mock
+├── __tests__/
+│   ├── userStorage.unit.test.ts            ← Level 1: unit
+│   ├── countriesApi.integration.test.ts    ← Level 2: integration (MSW)
+│   ├── LoginScreen.component.test.tsx      ← Level 3: component (RNTL)
+│   ├── asyncStorage.mock.test.ts           ← Level 4: mock
+│   └── ...                                 ← more tests
+└── e2e/                                    ← Level 5: E2E (Detox)
 ```
 
 ### Full install command
@@ -888,7 +1122,19 @@ npm install --save-dev \
   @types/react-test-renderer \
   @testing-library/react-native \
   @testing-library/jest-native \
-  msw
+  msw \
+  detox
+```
+
+### Run tests by level
+
+```sh
+npm run test:unit            # Level 1: unit tests only
+npm run test:integration     # Level 2: integration tests only
+npm run test:component       # Level 3: component tests only
+npm run test:mock            # Level 4: mock tests only
+npm run test:e2e             # Level 5: E2E tests (Detox)
+npm test                     # all Levels 1–4
 ```
 
 ### Test anatomy
@@ -941,7 +1187,12 @@ describe('MyScreen', () => {
 ### Run commands
 
 ```sh
-npm test                          # all tests
+npm test                          # all tests (Levels 1–4)
+npm run test:unit                 # Level 1 only
+npm run test:integration          # Level 2 only
+npm run test:component            # Level 3 only
+npm run test:mock                 # Level 4 only
+npm run test:e2e                  # Level 5 only
 npx jest --watch                  # watch mode
 npx jest MyScreen                 # single file (fuzzy match)
 npx jest -t "shows error"         # tests matching a name

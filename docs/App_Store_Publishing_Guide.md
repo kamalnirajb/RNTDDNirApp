@@ -145,7 +145,7 @@ eas login
 | Google Play Developer Account ($25) | Not needed | Required |
 | Android Studio + JDK 17 | Not needed | Required |
 | Ruby + Bundler + CocoaPods | Required | Not needed |
-| Node 23+ | Required | Required |
+| Node 22+ (see package.json engines field) | Required | Required |
 
 ---
 
@@ -188,15 +188,15 @@ eas build:configure
 ```json
 {
   "expo": {
-    "name": "Example",
-    "slug": "example",
+    "name": "RNTDDNirApp",
+    "slug": "rntddnirapp",
     "version": "1.0.0",
     "ios": {
-      "bundleIdentifier": "com.yourcompany.example",
+      "bundleIdentifier": "com.yourcompany.rntddnirapp",
       "buildNumber": "1"
     },
     "android": {
-      "package": "com.yourcompany.example",
+      "package": "com.yourcompany.rntddnirapp",
       "versionCode": 1
     }
   }
@@ -416,6 +416,8 @@ eas update --branch production --message "Fix login crash"
 
 ## 5. Approach B — Bare React Native CLI
 
+> This approach covers React Native 0.86 project setup.
+
 ### B1. iOS: Certificates & Provisioning
 
 ```mermaid
@@ -449,7 +451,7 @@ Keychain Access → Certificate Assistant
 
 ```mermaid
 flowchart LR
-    A[Open\nios/Example.xcworkspace] --> B[Select Example target]
+    A[Open\nios/RNTDDNirApp.xcworkspace] --> B[Select RNTDDNirApp target]
     B --> C[General tab\nSet Bundle ID + Version + Build]
     C --> D[Signing & Capabilities]
     D --> E{Auto-manage?}
@@ -467,13 +469,13 @@ flowchart LR
 
 | Field | Location | Value |
 |---|---|---|
-| Bundle Identifier | General → Identity | `com.yourcompany.example` |
+| Bundle Identifier | General → Identity | `com.yourcompany.rntddnirapp` |
 | Version | General → Identity | `1.0.0` (user-facing) |
 | Build | General → Identity | `1` (increment each upload) |
 | Deployment Target | General | iOS 15.0+ |
 | Signing Team | Signing & Capabilities | Your Developer team |
 
-**`ios/Example/Info.plist` — required usage keys:**
+**`ios/RNTDDNirApp/Info.plist` — required usage keys:**
 
 ```xml
 <key>NSCameraUsageDescription</key>
@@ -483,7 +485,7 @@ flowchart LR
 <string>Used to select a profile photo</string>
 
 <key>CFBundleDisplayName</key>
-<string>Example</string>
+<string>RNTDDNirApp</string>
 ```
 
 ---
@@ -514,7 +516,7 @@ sequenceDiagram
     Dev->>Organizer: App Store Connect
     Organizer-->>Dev: Upload or Export?
     Dev->>Organizer: Export IPA
-    Organizer-->>Disk: Example.ipa
+    Organizer-->>Disk: RNTDDNirApp.ipa
 ```
 
 **Via command line (CI/CD):**
@@ -536,16 +538,16 @@ npx react-native bundle \
 
 # 4. Archive
 xcodebuild archive \
-  -workspace ios/Example.xcworkspace \
-  -scheme Example \
+  -workspace ios/RNTDDNirApp.xcworkspace \
+  -scheme RNTDDNirApp \
   -sdk iphoneos \
-  -archivePath ./build/Example.xcarchive \
+  -archivePath ./build/RNTDDNirApp.xcarchive \
   CODE_SIGN_IDENTITY="Apple Distribution" \
-  PROVISIONING_PROFILE_SPECIFIER="Example App Store"
+  PROVISIONING_PROFILE_SPECIFIER="RNTDDNirApp App Store"
 
 # 5. Export IPA
 xcodebuild -exportArchive \
-  -archivePath ./build/Example.xcarchive \
+  -archivePath ./build/RNTDDNirApp.xcarchive \
   -exportOptionsPlist ExportOptions.plist \
   -exportPath ./build/ipa
 ```
@@ -563,8 +565,8 @@ xcodebuild -exportArchive \
   <key>signingStyle</key><string>manual</string>
   <key>provisioningProfiles</key>
   <dict>
-    <key>com.yourcompany.example</key>
-    <string>Example App Store</string>
+    <key>com.yourcompany.rntddnirapp</key>
+    <string>RNTDDNirApp App Store</string>
   </dict>
 </dict>
 </plist>
@@ -602,12 +604,12 @@ open -a Transporter
 # Via xcrun altool (CLI)
 xcrun altool --upload-app \
   --type ios \
-  --file ./build/ipa/Example.ipa \
+  --file ./build/ipa/RNTDDNirApp.ipa \
   --apiKey YOUR_API_KEY \
   --apiIssuer YOUR_ISSUER_ID
 
 # Via xcrun notarytool / newer tooling
-xcrun notarytool submit ./build/ipa/Example.ipa \
+xcrun notarytool submit ./build/ipa/RNTDDNirApp.ipa \
   --apple-id "you@example.com" \
   --password "@keychain:APP_SPECIFIC_PWD" \
   --team-id YOURTEAMID
@@ -646,7 +648,7 @@ flowchart TD
 ```sh
 keytool -genkey -v \
   -keystore android/app/release.keystore \
-  -alias example-key-alias \
+  -alias rntddnirapp-key-alias \
   -keyalg RSA \
   -keysize 2048 \
   -validity 10000
@@ -673,7 +675,7 @@ flowchart LR
 
 ```properties
 MYAPP_UPLOAD_STORE_FILE=release.keystore
-MYAPP_UPLOAD_KEY_ALIAS=example-key-alias
+MYAPP_UPLOAD_KEY_ALIAS=rntddnirapp-key-alias
 MYAPP_UPLOAD_STORE_PASSWORD=your_store_password
 MYAPP_UPLOAD_KEY_PASSWORD=your_key_password
 ```
@@ -683,7 +685,7 @@ MYAPP_UPLOAD_KEY_PASSWORD=your_key_password
 ```groovy
 android {
     defaultConfig {
-        applicationId "com.yourcompany.example"
+        applicationId "com.yourcompany.rntddnirapp"
         versionCode 1          // Integer — increment each release
         versionName "1.0.0"    // User-facing string
         minSdkVersion 24
@@ -878,8 +880,8 @@ flowchart LR
 
 | Platform | File | Field |
 |---|---|---|
-| iOS user-facing | `ios/Example/Info.plist` | `CFBundleShortVersionString` → `1.0.1` |
-| iOS build number | `ios/Example/Info.plist` | `CFBundleVersion` → `12` |
+| iOS user-facing | `ios/RNTDDNirApp/Info.plist` | `CFBundleShortVersionString` → `1.0.1` |
+| iOS build number | `ios/RNTDDNirApp/Info.plist` | `CFBundleVersion` → `12` |
 | Android user-facing | `android/app/build.gradle` | `versionName "1.0.1"` |
 | Android store code | `android/app/build.gradle` | `versionCode 12` |
 | JS reference | `package.json` | `"version": "1.0.1"` |

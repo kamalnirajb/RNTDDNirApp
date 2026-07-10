@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, fireEvent, waitFor, screen, act } from '@testing-library/react-native';
+import { render, fireEvent, waitFor, screen } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import RegisterScreen from '../src/screens/RegisterScreen';
 import { saveUser } from '../src/storage/userStorage';
@@ -11,9 +11,9 @@ jest.mock('../src/hooks/useCountries', () => ({
 }));
 
 const MOCK_COUNTRIES = [
-  { name: 'Australia', code: 'AU' },
-  { name: 'Canada', code: 'CA' },
-  { name: 'Zimbabwe', code: 'ZW' },
+  { name: 'Australia', code: 'AU', region: 'Oceania' },
+  { name: 'Canada', code: 'CA', region: 'Americas' },
+  { name: 'Zimbabwe', code: 'ZW', region: 'Africa' },
 ];
 
 const mockNavigate = jest.fn();
@@ -38,6 +38,19 @@ const fillForm = (overrides: Partial<Record<string, string>> = {}) => {
   fireEvent.changeText(screen.getByPlaceholderText('john@example.com'), fields.email);
   fireEvent.changeText(screen.getByPlaceholderText('Min. 6 characters'), fields.password);
   fireEvent.changeText(screen.getByPlaceholderText('Re-enter your password'), fields.confirm);
+};
+
+/** Open the CountryPickerModal and select a country by name. */
+const selectCountryViaModal = async (searchText: string, countryCode: string) => {
+  fireEvent.press(screen.getByTestId('country-picker-trigger'));
+  await waitFor(() => {
+    expect(screen.getByTestId('country-picker-modal')).toBeTruthy();
+  });
+  fireEvent.changeText(screen.getByTestId('country-picker-search'), searchText);
+  await waitFor(() => {
+    expect(screen.getByTestId(`country-item-${countryCode}`)).toBeTruthy();
+  });
+  fireEvent.press(screen.getByTestId(`country-item-${countryCode}`));
 };
 
 beforeEach(async () => {
@@ -97,8 +110,7 @@ describe('RegisterScreen', () => {
     renderScreen();
     fillForm();
     // Also select a country so we get past that validation
-    fireEvent.changeText(screen.getByTestId('country-search-input'), 'Aus');
-    fireEvent.press(screen.getByTestId('country-option-AU'));
+    await selectCountryViaModal('Aus', 'AU');
     fireEvent.press(screen.getByTestId('register-button'));
     await waitFor(() => {
       expect(screen.getByText('Username already taken. Please choose another.')).toBeTruthy();
@@ -108,9 +120,8 @@ describe('RegisterScreen', () => {
   it('navigates to Login after successful registration', async () => {
     renderScreen();
     fillForm();
-    // Select a country
-    fireEvent.changeText(screen.getByTestId('country-search-input'), 'Can');
-    fireEvent.press(screen.getByTestId('country-option-CA'));
+    // Select a country via modal
+    await selectCountryViaModal('Can', 'CA');
     fireEvent.press(screen.getByTestId('register-button'));
     await waitFor(() => {
       expect(screen.getByText('Account created! Please sign in.')).toBeTruthy();
@@ -123,39 +134,32 @@ describe('RegisterScreen', () => {
     mockUseCountries.mockReturnValue({ countries: [], loading: true, error: null });
     renderScreen();
     expect(screen.getByTestId('country-loading')).toBeTruthy();
-    // The search input should NOT be visible while loading
-    expect(screen.queryByTestId('country-search-input')).toBeNull();
+    // The picker trigger should NOT be visible while loading
+    expect(screen.queryByTestId('country-picker-trigger')).toBeNull();
   });
 
-  it('renders the country search input when countries have loaded', () => {
+  it('renders the country picker trigger when countries have loaded', () => {
     renderScreen();
-    expect(screen.getByTestId('country-search-input')).toBeTruthy();
+    expect(screen.getByTestId('country-picker-trigger')).toBeTruthy();
   });
 
-  it('shows matching country options when user types in the country field', async () => {
+  it('opens the CountryPickerModal when trigger is pressed', async () => {
     renderScreen();
-    fireEvent.changeText(screen.getByTestId('country-search-input'), 'Au');
+    fireEvent.press(screen.getByTestId('country-picker-trigger'));
     await waitFor(() => {
-      expect(screen.getByTestId('country-option-AU')).toBeTruthy();
+      expect(screen.getByTestId('country-picker-modal')).toBeTruthy();
     });
-    // Canada and Zimbabwe should not appear
-    expect(screen.queryByTestId('country-option-CA')).toBeNull();
-    expect(screen.queryByTestId('country-option-ZW')).toBeNull();
   });
 
-  it('fills the search field with the selected country and hides the dropdown', async () => {
+  it('selects a country via the modal and closes it', async () => {
     renderScreen();
-    fireEvent.changeText(screen.getByTestId('country-search-input'), 'Aus');
+    await selectCountryViaModal('Aus', 'AU');
+    // Modal should close after selection (auto-close)
     await waitFor(() => {
-      expect(screen.getByTestId('country-option-AU')).toBeTruthy();
+      expect(screen.queryByTestId('country-picker-modal')).toBeNull();
     });
-    fireEvent.press(screen.getByTestId('country-option-AU'));
-    await waitFor(() => {
-      // Input now shows the selected country name
-      expect(screen.getByTestId('country-search-input').props.value).toBe('Australia');
-      // Dropdown is gone
-      expect(screen.queryByTestId('country-option-AU')).toBeNull();
-    });
+    // The trigger should now show the selected country
+    expect(screen.getByText('Australia')).toBeTruthy();
   });
 
   it('shows an error when submitting without selecting a country', async () => {

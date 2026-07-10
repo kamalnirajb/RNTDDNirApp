@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
-import { getUser, type User } from '../storage/userStorage';
+import { useUserStorage, type User } from '../storage/userStorage';
 import { useLanguage } from '../context/LanguageContext';
 import { LANGUAGES } from '../localization/index';
 import { textAlignStyle } from '../utils/rtl';
@@ -20,6 +20,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Settings'>;
 export default function SettingsScreen({ route, navigation }: Props) {
   const { username } = route.params;
   const { t, isRTL, language, setLanguage } = useLanguage();
+  const { getUser } = useUserStorage();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -49,7 +50,7 @@ export default function SettingsScreen({ route, navigation }: Props) {
   }
 
   return (
-    <View style={styles.container}>
+    <View testID="settings-screen" style={styles.container}>
       <View style={styles.profileSection}>
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>

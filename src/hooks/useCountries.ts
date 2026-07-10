@@ -4,12 +4,12 @@
  * Exposes loading and error state so screens can show appropriate UI feedback.
  */
 import { useState, useEffect } from 'react';
-import { fetchCountries, type Country } from '../api/countriesApi';
+import { fetchCountries, type CountryWithRegion } from '../api/countriesApi';
 
-const FALLBACK_COUNTRIES: Country[] = [
-  { name: 'Australia', code: 'AU' },
-  { name: 'India', code: 'IN' },
-  { name: 'United States', code: 'US' },
+const FALLBACK_COUNTRIES: CountryWithRegion[] = [
+  { name: 'Australia', code: 'AU', region: 'Oceania' },
+  { name: 'India', code: 'IN', region: 'Asia' },
+  { name: 'United States', code: 'US', region: 'Americas' },
 ];
 
 /**
@@ -17,7 +17,7 @@ const FALLBACK_COUNTRIES: Country[] = [
  */
 export interface UseCountriesResult {
   /** Sorted list of countries. Empty array while loading or on error. */
-  countries: Country[];
+  countries: CountryWithRegion[];
   /** `true` while the network request is in flight. */
   loading: boolean;
   /** Human-readable error message, or `null` when there is no error. */
@@ -41,7 +41,7 @@ export interface UseCountriesResult {
  * ```
  */
 export function useCountries(): UseCountriesResult {
-  const [countries, setCountries] = useState<Country[]>([]);
+  const [countries, setCountries] = useState<CountryWithRegion[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 

@@ -14,6 +14,7 @@
 - Understanding of `jest.fn()` and mock return values
 - Familiarity with `@react-native-async-storage/async-storage` and its in-memory mock
 - Experience with React context and hooks (specifically `LanguageContext`)
+- Understanding of the `StorageContext` adapter pattern and its global mock
 
 ---
 
@@ -72,7 +73,42 @@ Mock contract tests sit at the **foundation** of the testing pyramid. If the Asy
 
 **File:** `__tests__/asyncStorage.mock.test.ts` (72 lines)
 
-This project uses `@react-native-async-storage/async-storage` for persistence. Jest's preset automatically provides an in-memory mock for AsyncStorage (via `@react-native-async-storage/async-storage/jest/async-storage-mock`). But what exactly does that mock do? The contract test answers that question.
+This project uses `@react-native-async-storage/async-storage` for persistence. The Jest preset provides auto-mocking, but the project also includes a **manual mock** at `__mocks__/@react-native-async-storage/async-storage.js` that overrides the preset default. This manual mock wraps an in-memory `store` object with `jest.fn()` spies so every call can be inspected:
+
+```javascript
+// __mocks__/@react-native-async-storage/async-storage.js
+const store = {};
+
+const AsyncStorage = {
+  setItem: jest.fn((key, value) => {
+    store[key] = value;
+    return Promise.resolve();
+  }),
+  getItem: jest.fn(key => Promise.resolve(store[key] ?? null)),
+  removeItem: jest.fn(key => {
+    delete store[key];
+    return Promise.resolve();
+  }),
+  clear: jest.fn(() => {
+    Object.keys(store).forEach(k => delete store[k]);
+    return Promise.resolve();
+  }),
+  getAllKeys: jest.fn(() => Promise.resolve(Object.keys(store))),
+  multiGet: jest.fn(keys => Promise.resolve(keys.map(k => [k, store[k] ?? null]))),
+  multiSet: jest.fn(pairs => {
+    pairs.forEach(([k, v]) => { store[k] = v; });
+    return Promise.resolve();
+  }),
+  multiRemove: jest.fn(keys => {
+    keys.forEach(k => delete store[k]);
+    return Promise.resolve();
+  }),
+};
+
+export default AsyncStorage;
+```
+
+The contract test exercises this mock to verify every method matches the real API:
 
 ```tsx
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -153,7 +189,7 @@ describe('AsyncStorage mock contract', () => {
 
 **Test 1: `setItem stores a string value`** — Verifies the fundamental write/read cycle. Set a key, get it back, assert the value matches. This confirms the in-memory map works.
 
-**Test 2: `getItem returns null for missing keys`** — Tests edge case behavior. Real AsyncStorage returns `null` when a key doesn't exist (not `undefined`). The mock must replicate this exactly because `LoginScreen.tsx:38` checks `if (!user || user.password !== password)` — if `getUser` returned `undefined` instead of `null`, the `!user` check would still work, but strict equality checks elsewhere could break.
+**Test 2: `getItem returns null for missing keys`** — Tests edge case behavior. Real AsyncStorage returns `null` when a key doesn't exist (not `undefined`). The mock must replicate this exactly because `LoginScreen.tsx:37` checks `if (!user || user.password !== password)` — if `getUser` returned `undefined` instead of `null`, the `!user` check would still work, but strict equality checks elsewhere could break.
 
 **Test 3: `removeItem deletes a key`** — The full lifecycle: set → remove → get null. Ensures deletion doesn't corrupt adjacent keys.
 
@@ -177,13 +213,13 @@ The `useLanguage` hook provides translations and RTL support to every screen. A 
 jest.mock('./src/context/LanguageContext', () => {
   const { translations } = require('./src/localization/index');
   return {
-    ...actual,
     useLanguage: jest.fn(() => ({
       language: 'en',
       t: translations.en,
       isRTL: false,
       setLanguage: jest.fn(),
     })),
+    LanguageProvider: ({ children }) => children,
   };
 });
 ```
@@ -234,7 +270,7 @@ describe('useLanguage mock contract', () => {
 Every screen component calls `useLanguage()` to get translated strings:
 
 ```tsx
-// LoginScreen.tsx:22
+// LoginScreen.tsx:20
 const { t, isRTL } = useLanguage();
 // ...
 <Text>{t.login.title}</Text>
@@ -242,7 +278,44 @@ const { t, isRTL } = useLanguage();
 
 If the global mock's `t` object is missing keys (e.g., after adding a new screen's translations), component tests would crash with `TypeError: Cannot read properties of undefined`. The contract test catches this during CI instead of during development.
 
-### 2.3 Inline Mocks in Component Tests (Bonus Pattern)
+### 2.3 The StorageContext Global Mock
+
+In addition to `LanguageContext`, `jest.setup.language.ts` also globally mocks `StorageContext`:
+
+```tsx
+jest.mock('./src/storage/StorageContext', () => {
+  const AsyncStorage = require('@react-native-async-storage/async-storage').default;
+  const defaultAdapter = {
+    setItem: (k, v) => AsyncStorage.setItem(k, v),
+    getItem: (k) => AsyncStorage.getItem(k),
+    removeItem: (k) => AsyncStorage.removeItem(k),
+    clear: () => AsyncStorage.clear(),
+    getAllKeys: () => AsyncStorage.getAllKeys(),
+    multiGet: (keys) => AsyncStorage.multiGet(keys),
+    multiSet: (pairs) => AsyncStorage.multiSet(pairs),
+    multiRemove: (keys) => AsyncStorage.multiRemove(keys),
+  };
+  return {
+    useStorage: jest.fn(() => ({
+      adapter: defaultAdapter,
+      storageType: 'async-storage',
+      ready: true,
+      setStorageType: jest.fn(),
+    })),
+    StorageProvider: ({ children }) => children,
+  };
+});
+```
+
+This mock provides:
+- A `defaultAdapter` that delegates to the in-memory AsyncStorage mock
+- `storageType` set to `'async-storage'`
+- `ready: true` so components don't show loading spinners
+- A `setStorageType` spy
+
+Because every screen that uses `useUserStorage()` internally calls `useStorage()`, this global mock ensures storage operations work in component tests without any wrapper. The `asyncStorage.mock.test.ts` contract test validates the underlying AsyncStorage mock that this adapter delegates to.
+
+### 2.4 Inline Mocks in Component Tests (Bonus Pattern)
 
 The `RegisterScreen.component.test.tsx` file demonstrates a critical pattern: **mock factories injected into the global mock**.
 
@@ -274,7 +347,7 @@ beforeEach(async () => {
 
 This pattern is essential when a single hook controls multiple visual states (loading, success, empty, error) and each test needs different behavior.
 
-### 2.4 Running the Mock Contract Tests
+### 2.5 Running the Mock Contract Tests
 
 ```bash
 # Run all mock contract tests
@@ -405,7 +478,7 @@ it('returns mocked value', async () => {
 });
 ```
 
-This tests that the manual mock returns what you told it to return — it provides zero confidence. The `asyncStorage.mock.test.ts` file avoids this: it uses the **real Jest preset mock** (not a custom one) and tests its actual behavior.
+This tests that the manual mock returns what you told it to return — it provides zero confidence. The `asyncStorage.mock.test.ts` file avoids this: it uses the **real project mock** (the manual mock at `__mocks__/`) and tests its actual behavior.
 
 ### 4.3 Mocking Everything
 
@@ -424,7 +497,7 @@ will work, but `JSON.parse` will fail if the stored value is not valid JSON. The
 
 ### 4.5 Overlooking the Global Mock Setup
 
-The `jest.setup.language.ts` file applies the `useLanguage` mock globally. If you create a new test file that needs a different mock configuration, your override might conflict with the global one. The `useLanguage.mock.test.ts` file actually re-mocks the context **again** (line 3: `jest.mock('../src/context/LanguageContext')`), which overrides the global mock for that specific test file.
+The `jest.setup.language.ts` file applies the `useLanguage` and `useStorage` mocks globally. If you create a new test file that needs a different mock configuration, your override might conflict with the global one. The `useLanguage.mock.test.ts` file actually re-mocks the context **again** (line 3: `jest.mock('../src/context/LanguageContext')`), which overrides the global mock for that specific test file.
 
 ---
 
@@ -434,7 +507,7 @@ The `jest.setup.language.ts` file applies the `useLanguage` mock globally. If yo
 
 Research the real AsyncStorage API — it has a `multiMerge` method. Add a test to `asyncStorage.mock.test.ts` that verifies the mock supports `multiMerge`.
 
-**Hint:** The mock from `@react-native-async-storage/async-storage/jest/async-storage-mock` may not implement `multiMerge`. Check whether the test passes — if it fails, you've discovered a gap in the mock.
+**Hint:** The mock from `__mocks__/@react-native-async-storage/async-storage.js` may not implement `multiMerge`. Check whether the test passes — if it fails, you've discovered a gap in the mock.
 
 ### Exercise 2: Verify the `error` State in the Mock Contract
 
@@ -455,7 +528,8 @@ The `HomeScreen.component.test.tsx` file uses MSW to mock the announcement API e
 - **Mock contract tests** verify your mocks behave like the real dependencies they replace
 - They prevent **mock drift** — when a library upgrade changes an API but the mock isn't updated
 - `asyncStorage.mock.test.ts` documents every AsyncStorage method the project relies on (lines 19–71)
-- `useLanguage.mock.test.ts` verifies translation keys exist (line 27–34), catching missing keys before component tests fail confusingly
+- `useLanguage.mock.test.ts` verifies translation keys exist (lines 27–34), catching missing keys before component tests fail confusingly
+- `jest.setup.language.ts` now also mocks `StorageContext` with a `useStorage` spy that delegates to the in-memory AsyncStorage — every component test gets a working storage backend automatically
 - The **mock factory pattern** (a mutable `jest.fn()` injected via `jest.mock`) allows each test to control what a hook returns
 - Global mocks (like `jest.setup.language.ts`) need their own verification because every screen depends on them
 - Run mock contract tests with `npm run test:mock` or target individual files with `npx jest --testPathPattern asyncStorage.mock`
@@ -470,7 +544,7 @@ The `HomeScreen.component.test.tsx` file uses MSW to mock the announcement API e
 
 **Q2:** In `asyncStorage.mock.test.ts`, why does the `getItem returns null for missing keys` test matter for `LoginScreen.component.test.tsx`?
 
-**A2:** `LoginScreen.tsx:37` calls `getUser(username.trim())`, which internally calls `AsyncStorage.getItem()`. If the mock returned `undefined` instead of `null` for a non-existent user, the `if (!user)` check would still work, but code that explicitly checks `if (user === null)` would behave differently in tests vs production. The contract test documents and enforces the `null` contract.
+**A2:** `LoginScreen.tsx:36` calls `getUser(username.trim())`, which internally calls `AsyncStorage.getItem()`. If the mock returned `undefined` instead of `null` for a non-existent user, the `if (!user)` check would still work, but code that explicitly checks `if (user === null)` would behave differently in tests vs production. The contract test documents and enforces the `null` contract.
 
 **Q3:** Why does `useLanguage.mock.test.ts` not need to clear mocks in `beforeEach`?
 
@@ -478,7 +552,7 @@ The `HomeScreen.component.test.tsx` file uses MSW to mock the announcement API e
 
 **Q4:** How does the `RegisterScreen.component.test.tsx` file control whether `useCountries` returns loading or success state?
 
-**A4:** It defines a mutable `mockUseCountries = jest.fn()` (line 8), then uses `jest.mock` with a factory that delegates to `mockUseCountries()` (line 9–11). Each test calls `mockUseCountries.mockReturnValue(...)` to set the desired return value. The default is set in `beforeEach` (line 47).
+**A4:** It defines a mutable `mockUseCountries = jest.fn()` (line 8), then uses `jest.mock` with a factory that delegates to `mockUseCountries()` (lines 9–11). Each test calls `mockUseCountries.mockReturnValue(...)` to set the desired return value. The default is set in `beforeEach` (line 47).
 
 **Q5:** What would happen if a new translation key `profile.someNewKey` was added to `localization/index.ts` but the mock contract test wasn't updated?
 

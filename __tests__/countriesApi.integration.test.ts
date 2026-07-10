@@ -15,8 +15,12 @@ afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
 /** Helper: build a minimal REST-Countries-shaped response body. */
-function makeRawCountries(items: { common: string; cca2: string }[]) {
-  return items.map(i => ({ name: { common: i.common }, cca2: i.cca2 }));
+function makeRawCountries(items: { common: string; cca2: string; region?: string }[]) {
+  return items.map(i => ({
+    name: { common: i.common },
+    cca2: i.cca2,
+    region: i.region ?? 'Unknown',
+  }));
 }
 
 describe('fetchCountries', () => {
@@ -25,9 +29,9 @@ describe('fetchCountries', () => {
       http.get(API_URL, () =>
         HttpResponse.json(
           makeRawCountries([
-            { common: 'Zimbabwe', cca2: 'ZW' },
-            { common: 'Australia', cca2: 'AU' },
-            { common: 'Canada', cca2: 'CA' },
+            { common: 'Zimbabwe', cca2: 'ZW', region: 'Africa' },
+            { common: 'Australia', cca2: 'AU', region: 'Oceania' },
+            { common: 'Canada', cca2: 'CA', region: 'Americas' },
           ]),
         ),
       ),
@@ -36,9 +40,9 @@ describe('fetchCountries', () => {
     const result = await fetchCountries();
 
     expect(result).toEqual([
-      { name: 'Australia', code: 'AU' },
-      { name: 'Canada', code: 'CA' },
-      { name: 'Zimbabwe', code: 'ZW' },
+      { name: 'Australia', code: 'AU', region: 'Oceania' },
+      { name: 'Canada', code: 'CA', region: 'Americas' },
+      { name: 'Zimbabwe', code: 'ZW', region: 'Africa' },
     ]);
   });
 

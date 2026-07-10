@@ -14,7 +14,7 @@ import { fetchAnnouncement, type AnnouncementResponse } from '../api/announcemen
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
-import { getUser, type User } from '../storage/userStorage';
+import { useUserStorage, type User } from '../storage/userStorage';
 import { useLanguage } from '../context/LanguageContext';
 import { textAlignStyle } from '../utils/rtl';
 
@@ -22,6 +22,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
 
 export default function HomeScreen({ route }: Props) {
   const { t, isRTL } = useLanguage();
+  const { getUser } = useUserStorage();
   const { username } = route.params;
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);

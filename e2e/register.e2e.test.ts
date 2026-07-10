@@ -52,4 +52,23 @@ describe('Register flow', () => {
     await element(by.id('register-button')).tap();
     await expect(element(by.text('Passwords do not match.'))).toBeVisible();
   });
+
+  it('should open country picker modal and select a country', async () => {
+    await element(by.id('storage-option-async-storage')).tap();
+    await element(by.id('continue-button')).tap();
+    await element(by.id('register-link')).tap();
+
+    // Open country picker modal
+    await waitFor(element(by.id('country-picker-trigger'))).toBeVisible().withTimeout(10000);
+    await element(by.id('country-picker-trigger')).tap();
+    await expect(element(by.id('country-picker-modal'))).toBeVisible();
+
+    // Search and select India
+    await element(by.id('country-picker-search')).replaceText('India');
+    await waitFor(element(by.id('country-item-IN'))).toBeVisible().withTimeout(5000);
+    await element(by.id('country-item-IN')).tap();
+
+    // Modal should close
+    await expect(element(by.id('country-picker-modal'))).not.toBeVisible();
+  });
 });

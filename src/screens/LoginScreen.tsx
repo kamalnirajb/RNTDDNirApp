@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
-import { getUser, incrementLoginCount } from '../storage/userStorage';
+import { useUserStorage } from '../storage/userStorage';
 import { useLanguage } from '../context/LanguageContext';
 import { textAlignStyle } from '../utils/rtl';
 
@@ -18,6 +18,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
 
 export default function LoginScreen({ navigation }: Props) {
   const { t, isRTL } = useLanguage();
+  const { getUser, incrementLoginCount } = useUserStorage();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);

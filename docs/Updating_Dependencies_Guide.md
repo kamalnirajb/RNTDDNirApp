@@ -130,7 +130,7 @@ npm outdated
 Package                          Current   Wanted   Latest   Location
 @react-navigation/native          7.2.4     7.2.6    7.2.6   node_modules/...
 @react-navigation/native-stack   7.15.1   7.15.3   8.0.0   node_modules/...
-react-native                      0.85.3   0.85.3   0.76.5  node_modules/...
+react-native                      0.86.0   0.86.0   0.86.0  node_modules/...
 msw                                2.5.0    2.8.4    2.8.4   node_modules/...
 ```
 
@@ -141,6 +141,16 @@ msw                                2.5.0    2.8.4    2.8.4   node_modules/...
 | **Latest** | Absolute latest published version |
 
 > **Strategy for beginners:** first update **Current → Wanted** (safe, within your range). Only consider **Wanted → Latest** after reading the changelog.
+
+---
+
+### Check your Node.js version
+
+```sh
+node --version
+```
+
+Your project requires **Node 22+** (see `package.json` engines field: `>= 22.11.0`).
 
 ---
 
@@ -320,7 +330,7 @@ npm install --save-dev \
   @testing-library/jest-native@latest
 
 # react-test-renderer MUST match your react version exactly
-npm install --save-dev react-test-renderer@$(node -e "require('./node_modules/react/package.json').version |> console.log")
+npm install --save-dev react-test-renderer@$(node -e "console.log(require('./node_modules/react/package.json').version)")
 
 # Simpler: check react version first, then install matching renderer
 node -e "console.log(require('./node_modules/react/package.json').version)"
@@ -589,18 +599,18 @@ Go to: **https://react-native-upgrade-helper.vercel.app**
 
 ```sh
 # Update React Native and React together (they must stay in sync)
-npm install react-native@0.76.0 react@18.3.1
+npm install react-native@0.86.0 react@19.2.3
 
 # Also update the RN preset and related packages
 npm install --save-dev \
-  @react-native/babel-preset@0.76.0 \
-  @react-native/jest-preset@0.76.0 \
-  @react-native/typescript-config@0.76.0 \
-  @react-native/metro-config@0.76.0 \
-  @react-native/eslint-config@0.76.0
+  @react-native/babel-preset@0.86.0 \
+  @react-native/jest-preset@0.86.0 \
+  @react-native/typescript-config@0.86.0 \
+  @react-native/metro-config@0.86.0 \
+  @react-native/eslint-config@0.86.0
 
 # And react-test-renderer must match react
-npm install --save-dev react-test-renderer@18.3.1
+npm install --save-dev react-test-renderer@19.2.3
 ```
 
 #### 3. Apply template changes from the Upgrade Helper
@@ -668,6 +678,7 @@ npx react-native run-android
 
 | React Native | React | Hermes | Min iOS | Min Android |
 |---|---|---|---|---|
+| 0.86.x | 19.2.x | Bundled | 15.1 | API 24 |
 | 0.85.x | 19.x | Bundled | 15.1 | API 24 |
 | 0.76.x | 18.3.x | Bundled | 15.1 | API 24 |
 | 0.75.x | 18.3.x | Bundled | 15.1 | API 24 |
@@ -822,7 +833,7 @@ npx react-native doctor
 
 ```mermaid
 flowchart TD
-    A[package.json] -->|npm packages| B["react-native: 0.85.3\n@react-navigation: 7.2.4\njest: 29.6.3"]
+    A[package.json] -->|npm packages| B["react-native: 0.86.0\n@react-navigation: 7.2.4\njest: 29.6.3"]
     C[package-lock.json] -->|exact locked versions\nauto-generated, don't edit| D[All transitive dependencies\nat exact versions]
     E[ios/Podfile.lock] -->|exact pod versions\nauto-generated, don't edit| F[All CocoaPods\nat exact versions]
     G[android/build.gradle] -->|Android build| H["compileSdkVersion = 36\nkotlinVersion = 2.1.20"]
@@ -840,13 +851,20 @@ flowchart TD
 | What you want to update | File to edit | Key field |
 |---|---|---|
 | npm package version | `package.json` | `"package-name": "^1.0.0"` |
-| React Native version | `package.json` | `"react-native": "0.85.3"` |
+| React Native version | `package.json` | `"react-native": "0.86.0"` |
 | Gradle Wrapper | `android/gradle/wrapper/gradle-wrapper.properties` | `distributionUrl=...gradle-X.Y.Z-bin.zip` |
 | Android Gradle Plugin | `android/build.gradle` | `classpath("com.android.tools.build:gradle:X.Y.Z")` |
 | Android target SDK | `android/build.gradle` or `android/app/build.gradle` | `targetSdkVersion = 36` |
 | Android Kotlin | `android/build.gradle` | `kotlinVersion = "2.1.20"` |
 | iOS platform version | `ios/Podfile` | `platform :ios, '15.1'` |
 | App version (user-facing) | `android/app/build.gradle` + `ios/.../Info.plist` | `versionName` / `CFBundleShortVersionString` |
+| Storage adapter type | `src/storage/StorageAdapter.ts` + `src/storage/StorageContext.tsx` | Adapter type and context |
+| Async storage adapter | `src/storage/adapters/asyncStorageAdapter.ts` | Async storage implementation |
+| Google Drive adapter | `src/storage/adapters/googleDriveAdapter.ts` | Google Drive storage implementation |
+| Local database adapter | `src/storage/adapters/localDatabaseAdapter.ts` | Local DB adapter |
+| MMKV adapter | `src/storage/adapters/mmkvAdapter.ts` | MMKV adapter |
+| Security screens | `src/screens/security/*.tsx` | SSL pinning, biometrics, encryption, device security, etc. |
+| Storage selection screen | `src/screens/StorageSelectionScreen.tsx` | Storage type picker |
 
 ---
 

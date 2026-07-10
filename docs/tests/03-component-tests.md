@@ -32,6 +32,7 @@ __tests__/
 ├── HomeScreen.component.test.tsx
 ├── ProfileScreen.component.test.tsx
 ├── SettingsScreen.component.test.tsx
+├── StorageSelectionScreen.component.test.tsx
 └── App.component.test.tsx
 ```
 
@@ -76,11 +77,12 @@ A good component test:
 
 Let's walk through `LoginScreen.tsx` — the entry point of the app.
 
-**File:** `src/screens/LoginScreen.tsx` (lines 21–113)
+**File:** `src/screens/LoginScreen.tsx` (lines 19–114)
 
 ```tsx
 export default function LoginScreen({ navigation }: Props) {
   const { t, isRTL } = useLanguage();
+  const { getUser, incrementLoginCount } = useUserStorage();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -100,10 +102,7 @@ export default function LoginScreen({ navigation }: Props) {
         return;
       }
       const updated = await incrementLoginCount(username.trim());
-      navigation.reset({
-        index: 0,
-        routes: [{ name: 'Home', params: { username: updated!.username } }],
-      });
+      navigation.reset({ index: 0, routes: [{ name: 'Home', params: { username: updated!.username } }] });
     } catch {
       setError(t.common.somethingWentWrong);
     } finally {
@@ -114,13 +113,17 @@ export default function LoginScreen({ navigation }: Props) {
 }
 ```
 
+Key changes from the original design:
+- `getUser` and `incrementLoginCount` come from the `useUserStorage()` hook (line 21) instead of being imported directly from `userStorage.ts`. This binds them to the active storage adapter from `StorageContext`.
+- The global setup file `jest.setup.language.ts` mocks **both** `LanguageContext` (providing `useLanguage`) and `StorageContext` (providing `useStorage` with an AsyncStorage-backed adapter). This means every component test gets English translations by default and a working in-memory storage adapter without any explicit setup.
+
 Key behaviors to test:
-- Renders username/password inputs (lines 65–86)
-- Shows "Sign In" button (lines 88–98)
-- Shows error when fields are empty (line 32)
-- Shows "Invalid credentials" when password is wrong (line 39)
-- Navigates to Home on successful login (line 43)
-- Links to Register screen (line 103)
+- Renders username/password inputs
+- Shows "Sign In" button
+- Shows error when fields are empty
+- Shows "Invalid credentials" when password is wrong
+- Navigates to Home on successful login
+- Links to Register screen
 
 ### 2.2 The Test File
 
@@ -249,7 +252,7 @@ it('navigates to Home on successful login', async () => {
 });
 ```
 
-**What it tests:** The navigation reset call at line 43 — `navigation.reset({ index: 0, routes: [{ name: 'Home', params: { username: updated!.username } }] })`.
+**What it tests:** The navigation reset call at line 42 — `navigation.reset({ index: 0, routes: [{ name: 'Home', params: { username: updated!.username } }] })`.
 
 **Why component level:** This is the core success path. It tests the entire login flow: read user from storage, validate password, increment count, navigate.
 
@@ -265,7 +268,7 @@ it('navigates to Register screen on link press', () => {
 });
 ```
 
-**What it tests:** The navigation call at line 103 — `navigation.navigate('Register')`.
+**What it tests:** The navigation call at line 105 — `navigation.navigate('Register')`.
 
 **Why component level:** Verifies the bottom link works. Notice this test does NOT use `waitFor` because `navigation.navigate` is called synchronously inside the press handler — there is no async operation before it.
 
@@ -290,9 +293,66 @@ The `test:component` script uses the pattern `'\.component\.test\.'` (from `pack
 
 ---
 
-## 3. Best Practices
+## 3. Global Mock Setup
 
-### 3.1 Use Test IDs for Interactive Elements, Text Queries for Content
+The file `jest.setup.language.ts` applies two global mocks that every component test inherits:
+
+### 3.1 `useLanguage` Mock
+
+```typescript
+jest.mock('./src/context/LanguageContext', () => {
+  const { translations } = require('./src/localization/index');
+  return {
+    useLanguage: jest.fn(() => ({
+      language: 'en',
+      t: translations.en,
+      isRTL: false,
+      setLanguage: jest.fn(),
+    })),
+    LanguageProvider: ({ children }) => children,
+  };
+});
+```
+
+Every screen calls `useLanguage()` to get translated strings. This mock returns English translations by default so tests don't need to wrap components in a `LanguageProvider`.
+
+### 3.2 `useStorage` Mock
+
+```typescript
+jest.mock('./src/storage/StorageContext', () => {
+  const AsyncStorage = require('@react-native-async-storage/async-storage').default;
+  const defaultAdapter = {
+    setItem: (k, v) => AsyncStorage.setItem(k, v),
+    getItem: (k) => AsyncStorage.getItem(k),
+    removeItem: (k) => AsyncStorage.removeItem(k),
+    clear: () => AsyncStorage.clear(),
+    getAllKeys: () => AsyncStorage.getAllKeys(),
+    multiGet: (keys) => AsyncStorage.multiGet(keys),
+    multiSet: (pairs) => AsyncStorage.multiSet(pairs),
+    multiRemove: (keys) => AsyncStorage.multiRemove(keys),
+  };
+  return {
+    useStorage: jest.fn(() => ({
+      adapter: defaultAdapter,
+      storageType: 'async-storage',
+      ready: true,
+      setStorageType: jest.fn(),
+    })),
+    StorageProvider: ({ children }) => children,
+  };
+});
+```
+
+This mock wires `StorageContext` to the in-memory AsyncStorage mock. When a component calls `useUserStorage()` (which internally calls `useStorage()`), it receives an adapter that reads/writes to the same mocked AsyncStorage used in unit tests. This means:
+- `saveUser()`, `getUser()`, etc. work naturally in component tests
+- `AsyncStorage.clear()` in `beforeEach` resets both direct storage calls and context-backed calls
+- No `StorageProvider` wrapper is needed in test render calls
+
+---
+
+## 4. Best Practices
+
+### 4.1 Use Test IDs for Interactive Elements, Text Queries for Content
 
 ```tsx
 // ✅ GOOD: testID for interactive elements that don't have unique text
@@ -306,7 +366,7 @@ expect(screen.getByTestId('home-screen')).toBeTruthy();
 // (testIDs should be for interaction, not just checking visibility)
 ```
 
-### 3.2 Always Await State Changes
+### 4.2 Always Await State Changes
 
 ```tsx
 // ✅ GOOD: wrap in waitFor for async state
@@ -320,7 +380,7 @@ fireEvent.press(screen.getByText('Sign In'));
 expect(screen.getByText('Please fill in all fields.')).toBeTruthy();
 ```
 
-### 3.3 Reset State Between Tests
+### 4.3 Reset State Between Tests
 
 ```tsx
 beforeEach(async () => {
@@ -331,7 +391,7 @@ beforeEach(async () => {
 
 This prevents test pollution. Without it, `mockNavigate` would accumulate calls from previous tests, and AsyncStorage would retain users saved in earlier tests.
 
-### 3.4 Mock Navigation, Not Screens
+### 4.4 Mock Navigation, Not Screens
 
 ```tsx
 // ✅ GOOD: mock the navigation prop
@@ -351,7 +411,7 @@ render(
 
 Mocking the navigation prop keeps tests fast, focused, and easy to assert. You don't need to render the entire navigation tree.
 
-### 3.5 Create a `renderScreen` Helper
+### 4.5 Create a `renderScreen` Helper
 
 ```tsx
 // ✅ GOOD: reuse in every test
@@ -366,7 +426,7 @@ const mockUser = {
 };
 ```
 
-### 3.6 Test Error Boundaries and Missing Data
+### 4.6 Test Error Boundaries and Missing Data
 
 ```tsx
 // SettingsScreen tests handle missing country gracefully:
@@ -380,7 +440,7 @@ it('handles missing country gracefully', async () => {
 });
 ```
 
-### 3.7 Use `queryBy` for Absence Assertions
+### 4.7 Use `queryBy` for Absence Assertions
 
 - `getByText()` throws if element not found — use for "should exist"
 - `queryByText()` returns null if element not found — use for "should NOT exist"
@@ -395,9 +455,9 @@ expect(screen.getByTestId('country-option-CA')).toBeTruthy();
 
 ---
 
-## 4. Common Pitfalls
+## 5. Common Pitfalls
 
-### 4.1 Forgetting to Mock Native Modules
+### 5.1 Forgetting to Mock Native Modules
 
 ```tsx
 // If you forget this, react-native-image-picker crashes in Jest:
@@ -407,9 +467,9 @@ jest.mock('react-native-image-picker', () => ({
 }));
 ```
 
-Native modules like `react-native-image-picker`, `AsyncStorage`, and `react-native-screens` are not available in Jest's Node environment. You must mock them. In this project, AsyncStorage is auto-mocked by the `@react-native-async-storage/async-storage/jest/async-storage-mock` setup (configured in the Jest preset), but other modules need explicit mocks.
+Native modules like `react-native-image-picker`, `AsyncStorage`, and `react-native-screens` are not available in Jest's Node environment. You must mock them. In this project, AsyncStorage is auto-mocked by the `@react-native/jest-preset` and a manual mock at `__mocks__/@react-native-async-storage/async-storage.js`, but other modules need explicit mocks.
 
-### 4.2 Mocking `useFocusEffect` Without a Navigator
+### 5.2 Mocking `useFocusEffect` Without a Navigator
 
 `useFocusEffect` from React Navigation only fires when a screen gains focus inside a Navigator. In component tests there is no Navigator, so it never runs. The `HomeScreen.component.test.tsx` file addresses this:
 
@@ -417,14 +477,14 @@ Native modules like `react-native-image-picker`, `AsyncStorage`, and `react-nati
 jest.mock('@react-navigation/native', () => {
   const React = require('react');
   return {
-    useFocusEffect: (cb: () => (() => void) | void) => {
+    useFocusEffect: (cb: (() => (() => void) | void) => {
       React.useEffect(() => cb(), []);
     },
   };
 });
 ```
 
-### 4.3 Using `act()` Warnings or Missing `waitFor`
+### 5.3 Using `act()` Warnings or Missing `waitFor`
 
 If you see warnings like "An update to Component inside a test was not wrapped in act(...)", you likely forgot to `await` a state update. Either use `waitFor` or `act`:
 
@@ -436,7 +496,7 @@ await waitFor(() => expect(screen.queryByTestId('home-loading')).toBeNull());
 await act(async () => { /* trigger update */ });
 ```
 
-### 4.4 Testing Internal State Instead of Behavior
+### 5.4 Testing Internal State Instead of Behavior
 
 ```tsx
 // ❌ BAD: testing internal state
@@ -446,13 +506,13 @@ expect(error).toBe('Invalid username or password.');
 expect(screen.getByText('Invalid username or password.')).toBeTruthy();
 ```
 
-### 4.5 Not Clearing AsyncStorage Between Tests
+### 5.5 Not Clearing AsyncStorage Between Tests
 
 If tests share state in AsyncStorage, one test's `saveUser` call can affect another test's assertions. Always clear storage in `beforeEach`.
 
 ---
 
-## 5. Exercises
+## 6. Exercises
 
 ### Exercise 1: Write a Test for the Loading State
 
@@ -468,13 +528,13 @@ it('shows a loading indicator while countries are being fetched', () => {
 
 **Task:** Write a similar test for `ProfileScreen` — verify that before the user data loads, the `loading-indicator` testID is visible and input fields are absent.
 
-**Hint:** Check `ProfileScreen.tsx` line 117–123 where the loading state renders an `ActivityIndicator` with `testID="loading-indicator"`.
+**Hint:** Check `ProfileScreen.tsx` lines 118-123 where the loading state renders an `ActivityIndicator` with `testID="loading-indicator"`.
 
 ### Exercise 2: Test the "Already Taken" Username Error
 
 In `RegisterScreen.component.test.tsx`, the test at line 95 verifies the "Username already taken" error by pre-saving a user and then trying to register with the same username.
 
-**Task:** Write a similar test for `LoginScreen` — what happens when `getUser` throws an exception? Check `LoginScreen.tsx` line 44 where the catch block sets an error. Mock the `getUser` function to reject.
+**Task:** Write a similar test for `LoginScreen` — what happens when `getUser` throws an exception? Check `LoginScreen.tsx` line 43 where the catch block sets an error. Mock the `getUser` function to reject.
 
 **Hint:** You'll need to mock `../src/storage/userStorage` and make `getUser` throw.
 
@@ -486,7 +546,7 @@ Write a component test that chains two screens together conceptually — render 
 
 ---
 
-## 6. Key Takeaways
+## 7. Key Takeaways
 
 - Component tests verify **real user-visible behavior** — rendering, interactions, navigation
 - Mock navigation, native modules, and external hooks; test the component in isolation
@@ -496,6 +556,7 @@ Write a component test that chains two screens together conceptually — render 
 - Create reusable `renderScreen()` helpers and fixtures to keep tests DRY
 - Always clear mocks and storage in `beforeEach` to prevent test pollution
 - The `queryBy` variant returns null (not throw) — use it to assert elements are absent
+- The global `jest.setup.language.ts` mocks both `useLanguage` and `useStorage`, so every component test gets English translations and a working storage backend automatically
 
 ---
 

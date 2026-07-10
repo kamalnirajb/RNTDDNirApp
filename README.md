@@ -1,6 +1,6 @@
 # RNTDDNirApp — React Native App
 
-A full-featured React Native application (v0.85.3, New Architecture) with authentication, user profiles, localization (7 languages with RTL support), and a REST Countries API integration.
+A full-featured React Native application (v0.86, New Architecture) with authentication, user profiles, localization (7 languages with RTL support), pluggable storage backends (AsyncStorage, MMKV, Google Drive, SQLite), and a security training module.
 
 ---
 
@@ -84,29 +84,31 @@ npx jest --coverage
 npx jest --watch
 ```
 
-### Current test suites (65+ tests, 10 suites)
+### Current test suites (19 suites, 164 tests)
 
-| Suite | File |
-|---|---|
-| App smoke test | `__tests__/App.component.test.tsx` |
-| Storage adapter | `__tests__/storageAdapter.unit.test.ts` |
-| Storage context | `__tests__/StorageContext.unit.test.tsx` |
-| Storage selection | `__tests__/StorageSelectionScreen.component.test.tsx` |
-| Countries API | `__tests__/countriesApi.integration.test.ts` |
-| Announcement API | `__tests__/announcementApi.integration.test.ts` |
-| Language context | `__tests__/LanguageContext.unit.test.tsx` |
-| Localization | `__tests__/localization.unit.test.ts` |
-| Login screen | `__tests__/LoginScreen.component.test.tsx` |
-| Profile screen | `__tests__/ProfileScreen.component.test.tsx` |
-| Register screen | `__tests__/RegisterScreen.component.test.tsx` |
-| Settings screen | `__tests__/SettingsScreen.component.test.tsx` |
-| Home screen | `__tests__/HomeScreen.component.test.tsx` |
-| User storage | `__tests__/userStorage.unit.test.ts` |
-| RTL utils | `__tests__/rtl.unit.test.ts` |
-| Calling codes | `__tests__/callingCodes.unit.test.ts` |
-| AsyncStorage mock | `__tests__/asyncStorage.mock.test.ts` |
-| useLanguage mock | `__tests__/useLanguage.mock.test.ts` |
-| useCountries hook | `__tests__/useCountries.integration.test.tsx` |
+| Level | Suite | File |
+|---|---|---|
+| Unit | Storage adapter | `__tests__/storageAdapter.unit.test.ts` |
+| Unit | Storage context | `__tests__/StorageContext.unit.test.tsx` |
+| Unit | User storage | `__tests__/userStorage.unit.test.ts` |
+| Unit | Language context | `__tests__/LanguageContext.unit.test.tsx` |
+| Unit | Localization | `__tests__/localization.unit.test.ts` |
+| Unit | RTL utils | `__tests__/rtl.unit.test.ts` |
+| Unit | Calling codes | `__tests__/callingCodes.unit.test.ts` |
+| Integration | Countries API | `__tests__/countriesApi.integration.test.ts` |
+| Integration | Announcement API | `__tests__/announcementApi.integration.test.ts` |
+| Integration | useCountries hook | `__tests__/useCountries.integration.test.tsx` |
+| Component | App smoke | `__tests__/App.component.test.tsx` |
+| Component | Login screen | `__tests__/LoginScreen.component.test.tsx` |
+| Component | Register screen | `__tests__/RegisterScreen.component.test.tsx` |
+| Component | Home screen | `__tests__/HomeScreen.component.test.tsx` |
+| Component | Profile screen | `__tests__/ProfileScreen.component.test.tsx` |
+| Component | Settings screen | `__tests__/SettingsScreen.component.test.tsx` |
+| Component | Storage selection | `__tests__/StorageSelectionScreen.component.test.tsx` |
+| Mock | AsyncStorage mock | `__tests__/asyncStorage.mock.test.ts` |
+| Mock | useLanguage mock | `__tests__/useLanguage.mock.test.ts` |
+
+See [docs/Test_Levels_Training_Guide.md](docs/Test_Levels_Training_Guide.md) for the 5-level Testing Trophy breakdown.
 
 ---
 
@@ -116,37 +118,53 @@ npx jest --watch
 
 | Layer | Library |
 |---|---|
-| Framework | React Native 0.85.3, React 19 |
+| Framework | React Native 0.86, React 19 |
 | Language | TypeScript |
-| Navigation | `@react-navigation/native-stack` |
-| Persistence | `@react-native-async-storage/async-storage` |
+| Navigation | `@react-navigation/native-stack` (7 screens + 7 security demos) |
+| Persistence | Pluggable: AsyncStorage / MMKV / Google Drive / SQLite |
 | Image picker | `react-native-image-picker` |
+| Encryption | `crypto-js` (AES-256 for Google Drive adapter) |
 | API calls | Native `fetch` with `AbortController` |
 | Testing | Jest + `@testing-library/react-native` + MSW v2 |
+| E2E Testing | Detox |
 
 ### Directory Structure
 
 ```
 src/
-├── api/           # REST API clients (countriesApi.ts, announcementApi.ts)
-├── context/       # React contexts (LanguageContext)
-├── data/          # Static data (callingCodes.ts — 32 country dial codes)
-├── hooks/         # Custom hooks (useCountries)
-├── localization/  # Translation strings for 7 languages + LanguageCode types
-│   └── translations/  # en, hi, or, mr, ta, ur, ar
-├── navigation/    # AppNavigator (NativeStack, 6 screens)
-├── screens/       # StorageSelectionScreen, LoginScreen, RegisterScreen,
-│                  # HomeScreen, SettingsScreen, ProfileScreen
-├── storage/       # StorageAdapter interface + 4 backend adapters
-│   ├── StorageAdapter.ts       # Unified interface
-│   ├── StorageContext.tsx       # React Context providing the active adapter
-│   ├── userStorage.ts          # User CRUD via the active adapter
-│   └── adapters/
+├── api/              REST API clients (countriesApi, announcementApi)
+├── components/       Shared components (reserved)
+├── context/          React contexts (LanguageContext)
+├── data/             Static data (callingCodes — 32 country dial codes)
+├── hooks/            Custom hooks (useCountries)
+├── localization/     i18n strings for 7 languages + type definitions
+│   └── translations/ en, hi, or, mr, ta, ur, ar
+├── navigation/       AppNavigator (NativeStack, 14 routes)
+├── screens/          App screens
+│   ├── StorageSelectionScreen   First-run storage backend picker
+│   ├── LoginScreen              Authentication
+│   ├── RegisterScreen           Account creation
+│   ├── HomeScreen               Dashboard with user info
+│   ├── ProfileScreen            Edit profile, photo, address
+│   ├── SettingsScreen           Language, logout
+│   └── security/                Security training demos (7 screens)
+│       ├── SecurityMenuScreen
+│       ├── SecureStorageScreen
+│       ├── BiometricScreen
+│       ├── EncryptionScreen
+│       ├── InputSanitizationScreen
+│       ├── SSLPinningScreen
+│       └── DeviceSecurityScreen
+├── storage/          Pluggable storage layer
+│   ├── StorageAdapter.ts        Unified interface (8 methods)
+│   ├── StorageContext.tsx        React Context + useStorage() hook
+│   ├── userStorage.ts           User CRUD + useUserStorage() hook
+│   └── adapters/                4 backend adapters
 │       ├── asyncStorageAdapter.ts
 │       ├── mmkvAdapter.ts
 │       ├── googleDriveAdapter.ts
 │       └── localDatabaseAdapter.ts
-└── utils/         # rtl.ts (RTL layout helpers)
+└── utils/            RTL layout helpers
 ```
 
 ### Data Model

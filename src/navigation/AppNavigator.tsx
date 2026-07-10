@@ -107,6 +107,7 @@ export default function AppNavigator() {
                   </View>
                 </TouchableOpacity>
                 <TouchableOpacity
+                  testID="settings-icon-btn"
                   style={styles.headerBtn}
                   onPress={() =>
                     navigation.navigate('Settings', { username: route.params.username })

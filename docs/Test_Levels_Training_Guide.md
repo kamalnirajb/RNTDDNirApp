@@ -45,21 +45,21 @@ flowchart LR
 
 | Level | What it tests | Tools | Speed | Count |
 |---|---|---|---|---|
-| **Unit** | Single function in isolation | Jest | ⚡ ~1ms | 37 |
-| **Integration** | Multiple modules working together (API + network) | Jest + MSW | ⚡⚡ ~50ms | 16 |
-| **Component** | UI screens from user's perspective | Jest + RNTL | ⚡⚡ ~100ms | 43 |
-| **Mock** | Contract between layers, mock behaviour | Jest | ⚡ ~5ms | 11 |
-| **End-to-End** | Full app on real device/emulator | Detox / Maestro | 🐢 ~30s | 6 / 17 passing |
+| **Unit** | Single function in isolation | Jest | ⚡ ~1ms | 7 suites |
+| **Integration** | Multiple modules working together (API + network) | Jest + MSW | ⚡⚡ ~50ms | 3 suites |
+| **Component** | UI screens from user's perspective | Jest + RNTL | ⚡⚡ ~100ms | 7 suites |
+| **Mock** | Contract between layers, mock behaviour | Jest | ⚡ ~5ms | 2 suites |
+| **End-to-End** | Full app on real device/emulator | Detox / Maestro | 🐢 ~30s | 5 suites |
 
-**Total: 107 tests** across 16 test suites.
+**Total: 19 suites, ~164 tests** across 5 test levels.
 
 ### Chapter Docs
 
-- [Chapter 1: Unit Tests](docs/tests/01-unit-tests.md)
-- [Chapter 2: Integration Tests](docs/tests/02-integration-tests.md)
-- [Chapter 3: Component Tests](docs/tests/03-component-tests.md)
-- [Chapter 4: Mock Tests](docs/tests/04-mock-tests.md)
-- [Chapter 5: End-to-End (E2E) Tests](docs/tests/05-e2e-tests.md)
+- [Chapter 1: Unit Tests](tests/01-unit-tests.md)
+- [Chapter 2: Integration Tests](tests/02-integration-tests.md)
+- [Chapter 3: Component Tests](tests/03-component-tests.md)
+- [Chapter 4: Mock Tests](tests/04-mock-tests.md)
+- [Chapter 5: End-to-End (E2E) Tests](tests/05-e2e-tests.md)
 
 ---
 
@@ -73,8 +73,13 @@ A single function or module in complete isolation. No UI, no network, no file sy
 
 | File | Tests what | Lines |
 |---|---|---|
+| `__tests__/storageAdapter.unit.test.ts` | AsyncStorage wrapper methods | ~80 |
+| `__tests__/StorageContext.unit.test.tsx` | `StorageContext` provider, switch storage | ~120 |
 | `__tests__/userStorage.unit.test.ts` | `saveUser`, `getUser`, `incrementLoginCount`, `deleteUser` | ~200 |
 | `__tests__/LanguageContext.unit.test.tsx` | `LanguageProvider`, `useLanguage`, language persistence | ~130 |
+| `__tests__/localization.unit.test.ts` | i18n localization helpers | ~60 |
+| `__tests__/rtl.unit.test.ts` | RTL layout utilities | ~50 |
+| `__tests__/callingCodes.unit.test.ts` | Country calling code formatting | ~40 |
 
 ### Example — testing a storage helper
 
@@ -135,6 +140,7 @@ Multiple modules working together — typically the network layer (API client + 
 |---|---|---|
 | `__tests__/countriesApi.integration.test.ts` | `fetchCountries` with MSW | ~80 |
 | `__tests__/announcementApi.integration.test.ts` | `fetchAnnouncement` with MSW | ~60 |
+| `__tests__/useCountries.integration.test.tsx` | `useCountries` hook with MSW | ~90 |
 
 ### Example — testing an API client
 
@@ -202,11 +208,13 @@ UI screens from the user's perspective: renders correctly, responds to user inpu
 
 | File | Tests what | Lines |
 |---|---|---|
+| `__tests__/App.component.test.tsx` | Smoke test — app mounts | ~15 |
 | `__tests__/LoginScreen.component.test.tsx` | Login form, validation, navigation | ~150 |
 | `__tests__/RegisterScreen.component.test.tsx` | Registration form, field validation | ~200 |
-| `__tests__/ProfileScreen.component.test.tsx` | Profile editing, storage updates | ~180 |
 | `__tests__/HomeScreen.component.test.tsx` | Country list, announcement banner | ~160 |
-| `__tests__/App.component.test.tsx` | Smoke test — app mounts | ~13 |
+| `__tests__/ProfileScreen.component.test.tsx` | Profile editing, storage updates | ~180 |
+| `__tests__/SettingsScreen.component.test.tsx` | Settings toggles, theme, language | ~90 |
+| `__tests__/StorageSelectionScreen.component.test.tsx` | Storage type selection | ~70 |
 
 ### Example — testing a screen
 
@@ -278,6 +286,13 @@ it('navigates to Home on successful login', async () => {
 
 Mock tests verify that **mocks behave correctly** and that **contracts between layers** are maintained. They ensure that when a module is mocked for higher-level tests, the mock accurately represents the real behaviour.
 
+### Where to find them
+
+| File | Tests what | Lines |
+|---|---|---|
+| `__tests__/asyncStorage.mock.test.ts` | AsyncStorage mock contract verification | ~50 |
+| `__tests__/useLanguage.mock.test.ts` | `useLanguage` mock behaviour and shape | ~60 |
+
 ### Example — contract verification mock test
 
 ```ts
@@ -332,6 +347,18 @@ __tests__/<module>.mock.test.ts
 ### What they test
 
 The full app running on a real device or emulator. Every layer is real: native modules, network, storage, navigation. These tests replicate what a real user does.
+
+### Where to find them
+
+| File | Tests what | Lines |
+|---|---|---|
+| `e2e/login.e2e.test.ts` | Login flow | ~40 |
+| `e2e/register.e2e.test.ts` | Registration flow | ~50 |
+| `e2e/home.e2e.test.ts` | Home screen interactions | ~45 |
+| `e2e/profile.e2e.test.ts` | Profile editing | ~40 |
+| `e2e/settings.e2e.test.ts` | Settings toggles | ~35 |
+
+Configuration: `.detoxrc.json`
 
 ### Recommended tools
 
@@ -388,24 +415,27 @@ Every test file uses a suffix to indicate its level:
 
 ```
 __tests__/
-├── userStorage.unit.test.ts          ← Level 1: Unit (5 suites, 37 tests)
+├── storageAdapter.unit.test.ts       ← Level 1: Unit (7 suites, ~50 tests)
+├── StorageContext.unit.test.tsx
+├── userStorage.unit.test.ts
 ├── LanguageContext.unit.test.tsx
+├── localization.unit.test.ts
 ├── rtl.unit.test.ts
 ├── callingCodes.unit.test.ts
-├── localization.unit.test.ts
-├── countriesApi.integration.test.ts  ← Level 2: Integration (3 suites, 16 tests)
+├── countriesApi.integration.test.ts  ← Level 2: Integration (3 suites, ~25 tests)
 ├── announcementApi.integration.test.ts
 ├── useCountries.integration.test.tsx
-├── LoginScreen.component.test.tsx    ← Level 3: Component (6 suites, 43 tests)
+├── App.component.test.tsx            ← Level 3: Component (7 suites, ~75 tests)
+├── LoginScreen.component.test.tsx
 ├── RegisterScreen.component.test.tsx
-├── ProfileScreen.component.test.tsx
 ├── HomeScreen.component.test.tsx
+├── ProfileScreen.component.test.tsx
 ├── SettingsScreen.component.test.tsx
-├── App.component.test.tsx
-├── asyncStorage.mock.test.ts         ← Level 4: Mock (2 suites, 11 tests)
+├── StorageSelectionScreen.component.test.tsx
+├── asyncStorage.mock.test.ts         ← Level 4: Mock (2 suites, ~12 tests)
 ├── useLanguage.mock.test.ts
     └── e2e/
-        ├── login.e2e.test.ts             ← Level 5: E2E (6/17 passing)
+        ├── login.e2e.test.ts             ← Level 5: E2E (5 suites)
         ├── register.e2e.test.ts
         ├── home.e2e.test.ts
         ├── profile.e2e.test.ts
@@ -435,11 +465,11 @@ npm test
 ### By level
 
 ```sh
-npm run test:unit          # 37 tests (5 suites)
-npm run test:integration   # 16 tests (3 suites)
-npm run test:component     # 43 tests (6 suites)
-npm run test:mock          # 11 tests (2 suites)
-npm run test:e2e           # 6/17 passing (5 suites)
+npm run test:unit          # ~50 tests (7 suites)
+npm run test:integration   # ~25 tests (3 suites)
+npm run test:component     # ~75 tests (7 suites)
+npm run test:mock          # ~12 tests (2 suites)
+npm run test:e2e           # 5 suites
 ```
 
 ### Other useful commands

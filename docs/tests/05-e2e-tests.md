@@ -27,8 +27,8 @@ In this project, E2E tests are in the `e2e/` directory and use Detox:
 
 ```
 e2e/
-├── login.e2e.test.ts       ← Login flow
-├── register.e2e.test.ts    ← Registration flow
+├── login.e2e.test.ts       ← Login flow (with storage selection first)
+├── register.e2e.test.ts    ← Registration flow (with storage selection first)
 ├── home.e2e.test.ts        ← Home screen after login
 ├── profile.e2e.test.ts     ← Profile screen editing
 ├── settings.e2e.test.ts    ← Settings screen
@@ -108,6 +108,9 @@ The project's Detox config at `.detoxrc.json` defines two target devices:
     "$0": "jest",
     "args": { "config": "e2e/jest.config.js", "maxWorkers": 1 }
   },
+  "behavior": {
+    "cleanup": { "validate": true }
+  },
   "session": {
     "server": "ws://localhost:8099",
     "sessionId": "RNTDDNirApp-e2e",
@@ -121,6 +124,7 @@ Key points:
 - **Two app builds** — each with a `build` command that compiles the binary
 - **Configurations** — `ios.debug` and `android.debug` wire a device to an app
 - **`maxWorkers: 1`** — E2E tests must run serially; parallel execution on a single device would collide
+- **`behavior.cleanup.validate`** — Detox validates that test cleanup (like dismissing keyboards) completes properly
 - **Session** — Detox uses a WebSocket connection (`ws://localhost:8099`) to communicate with the app
 
 #### `e2e/jest.config.js` — The Jest Config for E2E
@@ -149,12 +153,22 @@ Comparison with the unit test Jest config:
 
 E2E tests find UI elements by their `testID` props. Let's trace the key ones from the production code:
 
+**StorageSelectionScreen.tsx** (`src/screens/StorageSelectionScreen.tsx`):
+- `testID="storage-selection-screen"` — ScrollView, line 94
+- `testID="storage-option-async-storage"` — AsyncStorage option card
+- `testID="storage-option-mmkv"` — MMKV option card
+- `testID="storage-option-google-drive"` — Google Drive option card
+- `testID="storage-option-local-database"` — Local Database option card
+- `testID="continue-button"` — Continue button, line 148
+- `testID="selected-check"` — checkmark on selected option, line 138
+- `testID="current-badge"` — "Current" badge for pre-selected backend, line 125
+
 **LoginScreen.tsx** (`src/screens/LoginScreen.tsx`):
-- `testID="login-screen"` — ScrollView wrapper, line 55
-- `testID="username-input"` — username TextInput, line 66
-- `testID="password-input"` — password TextInput, line 78
-- `testID="sign-in-button"` — Sign In TouchableOpacity, line 89
-- `testID="register-link"` — Register navigation link, line 101
+- `testID="login-screen"` — ScrollView wrapper, line 53
+- `testID="username-input"` — username TextInput, line 67
+- `testID="password-input"` — password TextInput, line 79
+- `testID="sign-in-button"` — Sign In TouchableOpacity, line 91
+- `testID="register-link"` — Register navigation link, line 103
 
 **RegisterScreen.tsx** (`src/screens/RegisterScreen.tsx`):
 - `testID="register-screen"` — ScrollView wrapper, line 105
@@ -171,21 +185,33 @@ E2E tests find UI elements by their `testID` props. Let's trace the key ones fro
 - `testID="announcement-message"` — announcement modal text, line 89
 - `testID="skip-btn"` — announcement dismiss button, line 93
 
+**AppNavigator (Home header)** (`src/navigation/AppNavigator.tsx`):
+- `testID="profile-icon-btn"` — profile navigation button in header, line 100
+- `testID="settings-icon-btn"` — settings navigation button in header, line 110
+- `testID="security-hub-btn"` — security training hub button, line 94
+
 **ProfileScreen.tsx** (`src/screens/ProfileScreen.tsx`):
-- `testID="loading-indicator"` — loading state, line 120
-- `testID="phone-code-picker"` — country code button, line 153
-- `testID="phone-input"` — phone number input, line 162
-- `testID="address-line1"` — address line 1, line 177
-- `testID="address-line2"` — address line 2, line 187
-- `testID="address-line3"` — address line 3, line 197
-- `testID="pincode-input"` — pincode input, line 211
-- `testID="save-profile-btn"` — save button, line 223
-- `testID="code-search-input"` — country code search, line 250
-- `testID="profile-image-btn"` — profile photo button, line 133
+- `testID="profile-screen"` — ScrollView, line 130
+- `testID="loading-indicator"` — loading state, line 121
+- `testID="profile-image-btn"` — profile photo button, line 134
+- `testID="phone-code-picker"` — country code button, line 154
+- `testID="phone-input"` — phone number input, line 163
+- `testID="address-line1"` — address line 1, line 178
+- `testID="address-line2"` — address line 2, line 188
+- `testID="address-line3"` — address line 3, line 198
+- `testID="pincode-input"` — pincode input, line 212
+- `testID="save-profile-btn"` — save button, line 224
+- `testID="code-search-input"` — country code search, line 251
 
 These `testID` values form the **contract** between the production code and the E2E tests. If a developer renames a `testID`, the corresponding E2E test will fail immediately — which is exactly what you want.
 
+Note the distinction between the two profile-related testIDs:
+- `profile-icon-btn` is in `AppNavigator.tsx` (the header icon that navigates to the Profile screen)
+- `profile-image-btn` is in `ProfileScreen.tsx` (the photo picker button on the Profile screen itself)
+
 ### 2.3 The E2E Test Files
+
+Every test file now includes the **storage selection step** first, because `StorageSelectionScreen` is the initial screen of the app.
 
 #### `login.e2e.test.ts` — The Login Flow
 
@@ -198,88 +224,108 @@ describe('Login flow', () => {
   });
 
   beforeEach(async () => {
-    await device.reloadReactNative();
+    await device.launchApp({ newInstance: true });
   });
 ```
 
 **Setup:**
 - `device.launchApp({ newInstance: true })` — launches a fresh app instance (clears all state)
-- `device.reloadReactNative()` — reloads JS bundle between tests (keeps app binary loaded)
+- `beforeEach` also uses `launchApp({ newInstance: true })` instead of `reloadReactNative` to ensure a completely clean native state between tests
 
 ```tsx
-  it('should show the login screen on launch', async () => {
-    await expect(element(by.id('login-screen'))).toBeVisible();
+  it('should show the storage selection screen on launch', async () => {
+    await expect(element(by.id('storage-selection-screen'))).toBeVisible();
   });
 
-  it('should display Sign In button', async () => {
+  it('should navigate to Login after selecting a storage backend', async () => {
+    await element(by.id('storage-option-async-storage')).tap();
+    await element(by.id('continue-button')).tap();
+    await expect(element(by.id('login-screen'))).toBeVisible();
+  });
+```
+
+**Test 1 & 2:** The app now starts on the `StorageSelectionScreen`. The first test verifies the storage selection screen appears. The second test selects AsyncStorage, taps Continue, and verifies navigation to the Login screen.
+
+```tsx
+  it('should show the login screen after storage selection', async () => {
+    await element(by.id('storage-option-async-storage')).tap();
+    await element(by.id('continue-button')).tap();
     await expect(element(by.id('sign-in-button'))).toBeVisible();
   });
 ```
 
-**Test 1 & 2:** Basic rendering checks — verifies the initial screen is the login screen and the sign-in button exists. These are the E2E equivalent of the first two component tests in `LoginScreen.component.test.tsx`.
+**Test 3:** After storage selection, the Sign In button is visible on the login screen.
 
 ```tsx
   it('should show validation error when fields are empty', async () => {
+    await element(by.id('storage-option-async-storage')).tap();
+    await element(by.id('continue-button')).tap();
     await element(by.id('sign-in-button')).tap();
     await expect(element(by.text('Please fill in all fields.'))).toBeVisible();
   });
 ```
 
-**Test 3:** Taps Sign In without entering data and verifies the validation error appears. This proves the error state renders correctly on a real device.
+**Test 4:** Taps Sign In without entering data and verifies the validation error appears.
 
 ```tsx
   it('should show error for invalid credentials', async () => {
-    await element(by.id('username-input')).typeText('nonexistent');
-    await element(by.id('password-input')).typeText('wrong');
+    await element(by.id('storage-option-async-storage')).tap();
+    await element(by.id('continue-button')).tap();
+    await element(by.id('username-input')).replaceText('nonexistent');
+    await element(by.id('password-input')).replaceText('wrong');
     await element(by.id('sign-in-button')).tap();
     await expect(element(by.text('Invalid username or password.'))).toBeVisible();
   });
 ```
 
-**Test 4:** Types a non-existent username and wrong password. Because there is no real backend, the `getUser` function returns null (AsyncStorage is empty on fresh launch), triggering the "Invalid username or password" error.
+**Test 5:** Types a non-existent username and wrong password. Because there is no real backend, the `getUser` function returns null (AsyncStorage is empty on fresh launch), triggering the "Invalid username or password" error.
 
 ```tsx
   it('should navigate to Register screen', async () => {
+    await element(by.id('storage-option-async-storage')).tap();
+    await element(by.id('continue-button')).tap();
     await element(by.id('register-link')).tap();
     await expect(element(by.id('register-screen'))).toBeVisible();
   });
-```
 
-**Test 5:** Taps the Register link and verifies the Register screen appears by checking for its `testID`.
-
-```tsx
   it('should navigate back to Login from Register', async () => {
+    await element(by.id('storage-option-async-storage')).tap();
+    await element(by.id('continue-button')).tap();
     await element(by.id('register-link')).tap();
     await expect(element(by.id('register-screen'))).toBeVisible();
-    await element(by.text('Sign In')).tap();
+    await element(by.id('register-screen')).scrollTo('bottom');
+    await element(by.id('sign-in-link')).tap();
     await expect(element(by.id('login-screen'))).toBeVisible();
   });
+});
 ```
 
-**Test 6:** A multi-step navigation test: Login → Register → back to Login. This validates that the stack navigator's `goBack()` works correctly.
+**Tests 6 & 7:** Multi-step navigation tests with storage selection as the starting step.
 
 #### `register.e2e.test.ts` — The Registration Flow
 
 ```tsx
-describe('Registration flow', () => {
-  it('should navigate to Register screen from Login', async () => {
+describe('Register flow', () => {
+  it('should navigate to Register from Login after storage selection', async () => {
+    await element(by.id('storage-option-async-storage')).tap();
+    await element(by.id('continue-button')).tap();
     await element(by.id('register-link')).tap();
     await expect(element(by.id('register-screen'))).toBeVisible();
   });
 
-  it('should show validation error when creating account with empty fields', async () => {
+  it('should show validation error with empty fields', async () => {
+    await element(by.id('storage-option-async-storage')).tap();
+    await element(by.id('continue-button')).tap();
     await element(by.id('register-link')).tap();
     await element(by.id('register-button')).tap();
     await expect(element(by.text('Please fill in all fields.'))).toBeVisible();
   });
 
   it('should show error for invalid email', async () => {
+    await element(by.id('storage-option-async-storage')).tap();
+    await element(by.id('continue-button')).tap();
     await element(by.id('register-link')).tap();
-    await element(by.id('register-name-input')).typeText('Test User');
-    await element(by.id('register-username-input')).typeText('testuser');
-    await element(by.id('register-email-input')).typeText('not-an-email');
-    await element(by.id('register-password-input')).typeText('pass123');
-    await element(by.id('register-confirm-input')).typeText('pass123');
+    await element(by.id('register-email-input')).replaceText('not-an-email');
     await element(by.id('register-button')).tap();
     await expect(element(by.text('Please enter a valid email address.'))).toBeVisible();
   });
@@ -288,15 +334,11 @@ describe('Registration flow', () => {
 ```
 
 Each test in the registration flow:
-1. Navigates from Login to Register first: `element(by.id('register-link')).tap()`
-2. Fills in form fields using `typeText`
-3. Taps the register button
-4. Asserts on the error message
-
-This demonstrates the **arrange-act-assert** pattern in E2E:
-- **Arrange:** Launch app, navigate to screen
-- **Act:** Interact with UI (type, tap)
-- **Assert:** Wait for expected element to be visible
+1. Selects a storage backend first: `element(by.id('storage-option-async-storage')).tap()` and `element(by.id('continue-button')).tap()`
+2. Navigates from Login to Register: `element(by.id('register-link')).tap()`
+3. Fills in form fields using `replaceText`
+4. Taps the register button
+5. Asserts on the error message
 
 #### `home.e2e.test.ts` — The Full Journey (Register → Login → Home)
 
@@ -304,22 +346,31 @@ This is the most important E2E test because it covers the **critical user journe
 
 ```tsx
 it('should navigate to Home after successful login', async () => {
+  // ── Select storage ──
+  await element(by.id('storage-option-async-storage')).tap();
+  await element(by.id('continue-button')).tap();
+
   // ── Register a new user ──
   await element(by.id('register-link')).tap();
-  await element(by.id('register-name-input')).typeText('Test User');
-  await element(by.id('register-username-input')).typeText('e2euser');
-  await element(by.id('register-email-input')).typeText('e2e@example.com');
-  await element(by.id('register-password-input')).typeText('pass123');
-  await element(by.id('register-confirm-input')).typeText('pass123');
+  await element(by.id('register-name-input')).replaceText('Test User');
+  await element(by.id('register-username-input')).replaceText('e2euser');
+  await element(by.id('register-email-input')).replaceText('e2e@example.com');
+  await element(by.id('register-password-input')).replaceText('pass123');
+  await element(by.id('register-confirm-input')).replaceText('pass123');
+  await waitFor(element(by.id('country-search-input'))).toBeVisible().withTimeout(10000);
+  await element(by.id('country-search-input')).replaceText('India');
+  await waitFor(element(by.id('country-option-IN'))).toBeVisible().withTimeout(5000);
+  await element(by.id('country-option-IN')).tap();
+  await element(by.id('register-screen')).scrollTo('bottom');
   await element(by.id('register-button')).tap();
 
   // ── Verify registration success ──
   await expect(element(by.text('Account created! Please sign in.'))).toBeVisible();
 
   // ── Navigate back to Login and sign in ──
-  await element(by.text('Sign In')).tap();
-  await element(by.id('username-input')).typeText('e2euser');
-  await element(by.id('password-input')).typeText('pass123');
+  await element(by.id('sign-in-link')).tap();
+  await element(by.id('username-input')).replaceText('e2euser');
+  await element(by.id('password-input')).replaceText('pass123');
   await element(by.id('sign-in-button')).tap();
 
   // ── Verify Home screen appears ──
@@ -329,38 +380,41 @@ it('should navigate to Home after successful login', async () => {
 
 **Why this is a great E2E test:**
 - It creates its own data (`e2euser`) — no shared state with other tests
-- It tests the **complete round-trip**: registration → persistence → login → navigation → home
+- It starts from the storage selection screen, just like a real user
+- It tests the **complete round-trip**: storage selection → registration → persistence → login → navigation → home
 - It verifies the success message AND the target screen — two confidence points
 
 #### `profile.e2e.test.ts` — Profile Editing
 
 ```tsx
 it('should save profile changes', async () => {
-  // Login (register → sign in)
-  // ... (same pattern as home test)
+  // Select storage
+  await element(by.id('storage-option-async-storage')).tap();
+  await element(by.id('continue-button')).tap();
 
-  // Navigate to Profile
-  await element(by.id('profile-icon-btn')).tap();
-  await expect(element(by.id('phone-input'))).toBeVisible();
+  // Register + Login (same pattern as home test)
+  // ...
+
+  // Navigate to Profile via header icon
+  await element(by.id('profile-icon-btn')).tap();    // in AppNavigator
+  await expect(element(by.id('profile-screen'))).toBeVisible();
 
   // Fill in profile fields
-  await element(by.id('phone-input')).typeText('412345678');
-  await element(by.id('address-line1')).typeText('12 Main Street');
-  await element(by.id('address-line2')).typeText('Surry Hills');
-  await element(by.id('address-line3')).typeText('Sydney');
-  await element(by.id('pincode-input')).typeText('2010');
+  await element(by.id('phone-input')).replaceText('499999999');
+  await element(by.id('pincode-input')).replaceText('3000');
 
   // Save
   await element(by.id('save-profile-btn')).tap();
-  await expect(element(by.text('Profile updated successfully.'))).toBeVisible();
+  await expect(element(by.text('Saved'))).toBeVisible();
 });
 ```
 
 This test exercises the entire profile edit flow. It verifies:
-1. Navigation works (home → profile via `profile-icon-btn`)
-2. Input fields render and accept text
-3. The save button triggers persistence
-4. The success alert appears
+1. Storage selection works first
+2. Navigation works (home → profile via `profile-icon-btn` from the header)
+3. Input fields render and accept text (the Profile screen itself uses `profile-image-btn` for photo, `phone-input`, `pincode-input`, etc.)
+4. The save button triggers persistence
+5. The success alert appears
 
 ### 2.4 Running the E2E Tests
 
@@ -413,7 +467,7 @@ it('test 2', async () => {
 });
 ```
 
-Since `device.launchApp({ newInstance: true })` clears the app state but runs all tests in the same process, unique usernames prevent registration conflicts. The `home.e2e.test.ts` file uses `e2euser`, `e2euser2`; the `profile.e2e.test.ts` file uses `profileuser`, `editoruser`.
+Since `device.launchApp({ newInstance: true })` clears the app state but runs all tests in the same process, unique usernames prevent registration conflicts. The `home.e2e.test.ts` file uses `e2euser`, `e2euser2`; the `profile.e2e.test.ts` file uses distinct usernames per test.
 
 ### 3.2 Prefer `by.id` Over `by.text`
 
@@ -447,18 +501,18 @@ Each test in an E2E suite should work in isolation. The `register.e2e.test.ts` t
 
 ```bash
 # Run a single E2E test
-npx detox test --configuration ios.debug -n "Registration flow should show error for invalid email"
+npx detox test --configuration ios.debug -n "Register flow should show error for invalid email"
 ```
 
-### 3.5 Use `device.reloadReactNative` Between Tests
+### 3.5 Use `device.launchApp` Between Tests
 
 ```tsx
 beforeEach(async () => {
-  await device.reloadReactNative();
+  await device.launchApp({ newInstance: true });
 });
 ```
 
-This reloads the JavaScript bundle without re-launching the native app. It's faster than `device.launchApp()` and ensures each test starts from a fresh JS state while preserving the native binary in memory.
+The project uses `device.launchApp({ newInstance: true })` in `beforeEach` (rather than `device.reloadReactNative()`) to guarantee a completely clean native state — including AsyncStorage — between every test.
 
 ---
 
@@ -490,7 +544,7 @@ npm run test:e2e
 npm run e2e:build && npm run test:e2e
 ```
 
-The `detox build` command compiles a fresh binary. If you change native code (Swift, Kotlin, podfile changes), you must rebuild. If you only change JS (most test changes), `device.reloadReactNative()` picks up the new bundle — no rebuild needed.
+The `detox build` command compiles a fresh binary. If you change native code (Swift, Kotlin, podfile changes), you must rebuild. If you only change JS (most test changes), `device.launchApp({ newInstance: true })` picks up the new bundle — no rebuild needed.
 
 ### 4.3 Running Tests on Wrong Simulator
 
@@ -526,32 +580,35 @@ E2E tests are the slowest in your suite. Reserve them for **critical user journe
 ### Exercise 1: Add a "Logout" E2E Test
 
 The `SettingsScreen` has a logout button. Write an E2E test that:
-1. Registers a new user and logs in
-2. Navigates to the Settings screen
-3. Taps "Log Out"
-4. Verifies the user is redirected back to the Login screen
+1. Selects a storage backend
+2. Registers a new user and logs in
+3. Navigates to the Settings screen
+4. Taps "Log Out"
+5. Verifies the user is redirected back to the Login screen
 
 **Hint:** Look at `settings.e2e.test.ts` for the pattern. The logout button text is "Log Out" (from `t.settings.logoutButton`).
 
 ### Exercise 2: Write an E2E Test for Language Switching
 
 The `SettingsScreen` shows language options with testIDs like `language-option-en`, `language-option-hi`, `language-option-ar`. Write a test that:
-1. Registers and logs in
-2. Navigates to Settings
-3. Taps a non-English language option
-4. Verifies the UI text changes to the selected language
+1. Selects a storage backend
+2. Registers and logs in
+3. Navigates to Settings
+4. Taps a non-English language option
+5. Verifies the UI text changes to the selected language
 
 **Hint:** The checkmark is identified by `by.text('✓')`. After selecting a new language, verify the checkmark moved and the screen title changed.
 
 ### Exercise 3: Write a Full End-to-End Smoke Test
 
 Create a new file `e2e/smoke.e2e.test.ts` that tests the entire app flow in one test:
-1. Launch app → see login screen
-2. Navigate to Register → fill form → submit
-3. See success message → navigate back to Login
-4. Sign in with the new user → see Home screen
-5. Navigate to Profile → fill in address → save
-6. Navigate to Settings → verify user info appears
+1. Launch app → see storage selection screen
+2. Select AsyncStorage → see login screen
+3. Navigate to Register → fill form → submit
+4. See success message → navigate back to Login
+5. Sign in with the new user → see Home screen
+6. Navigate to Profile → fill in address → save
+7. Navigate to Settings → verify user info appears
 
 **Hint:** This test combines patterns from `home.e2e.test.ts`, `profile.e2e.test.ts`, and `settings.e2e.test.ts`. Use unique usernames for each test.
 
@@ -563,8 +620,10 @@ Create a new file `e2e/smoke.e2e.test.ts` that tests the entire app flow in one 
 - This project uses **Detox** with configurations for both iOS and Android (`.detoxrc.json`)
 - Tests use `testID` attributes (`by.id(...)`) as the primary element selector — this creates a contract between production code and tests
 - The `e2e/` directory contains 5 test files covering: login, register, home, profile, settings
+- **Every test starts with storage selection** on the `StorageSelectionScreen` — the app's initial screen
 - Each test creates its own data (unique usernames) and runs independently
-- `device.launchApp({ newInstance: true })` in `beforeAll` and `device.reloadReactNative()` in `beforeEach` ensure clean state
+- `device.launchApp({ newInstance: true })` in `beforeAll`/`beforeEach` ensures clean state between tests
+- Two profile-related testIDs exist: `profile-icon-btn` (AppNavigator header, navigates to Profile) and `profile-image-btn` (ProfileScreen, picks profile photo)
 - E2E tests are slow (120s timeout in `jest.config.js`) — reserve them for critical user journeys only
 - Build first (`detox build`), then test (`detox test`) — two-step process
 
@@ -572,7 +631,7 @@ Create a new file `e2e/smoke.e2e.test.ts` that tests the entire app flow in one 
 
 ## Quiz Questions
 
-**Q1:** What is the purpose of `testID` attributes in the production code (e.g., `testID="login-screen"` in `LoginScreen.tsx:55`)?
+**Q1:** What is the purpose of `testID` attributes in the production code (e.g., `testID="login-screen"` in `LoginScreen.tsx:53`)?
 
 **A1:** They provide stable, unique identifiers that Detox E2E tests use to find and interact with UI elements via `element(by.id('login-screen'))`. They are resilient to text changes, localization, and layout refactoring.
 
@@ -584,9 +643,9 @@ Create a new file `e2e/smoke.e2e.test.ts` that tests the entire app flow in one 
 
 **A3:** `launchApp({ newInstance: true })` kills any existing app instance and starts fresh, clearing native state (including AsyncStorage). `reloadReactNative()` only reloads the JavaScript bundle — it's faster but preserves native state.
 
-**Q4:** In `home.e2e.test.ts`, the test "should navigate to Home after successful login" registers a user and then logs in within the same test. Why not split this into two tests: "register user" and "login with existing user"?
+**Q4:** Why does every E2E test now start with storage selection (`element(by.id('storage-option-async-storage')).tap()` followed by `element(by.id('continue-button')).tap()`)?
 
-**A4:** E2E tests should be independent and self-contained. If split, the second test would depend on the first test having run (and succeeded). If tests run in random order or individually, the second test would fail because the user doesn't exist. Each E2E test creates its own data.
+**A4:** The app's initial screen is now `StorageSelectionScreen`, where the user chooses a backend before entering the app. Every E2E test must navigate through this screen to reach the Login screen. This reflects the real user flow.
 
 **Q5:** The component test `LoginScreen.component.test.tsx` asserts on `mockReset` being called. The E2E test `login.e2e.test.ts` asserts on `element(by.id('home-screen'))` being visible. Why the difference?
 
