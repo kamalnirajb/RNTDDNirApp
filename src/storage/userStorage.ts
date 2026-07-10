@@ -1,13 +1,17 @@
 /**
  * @module userStorage
- * Persistent user data layer backed by AsyncStorage.
+ * Persistent user data layer backed by the active StorageAdapter.
  * All reads are backward-compatible: fields added after the initial release
  * are defaulted so old records don't break.
+ *
+ * The concrete storage backend is determined by StorageContext —
+ * this module never imports AsyncStorage directly.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useStorage } from './StorageContext';
+import type { StorageAdapter } from './StorageAdapter';
 
 /**
- * Full user record stored in AsyncStorage.
+ * Full user record stored in the active backend.
  * Optional fields were added post-launch and default to `undefined`/`''`
  * when read from legacy records.
  */
@@ -40,25 +44,27 @@ export interface User {
   pincode?: string;
 }
 
-/** Derives the AsyncStorage key for a given username (always lowercase). */
+/** Derives the storage key for a given username (always lowercase). */
 const key = (username: string) => `user_${username.toLowerCase()}`;
 
 /**
- * Persists a {@link User} record to AsyncStorage.
+ * Persists a {@link User} record via the active storage adapter.
  * Overwrites any existing record for the same username.
  */
-export async function saveUser(user: User): Promise<void> {
-  await AsyncStorage.setItem(key(user.username), JSON.stringify(user));
+export async function saveUser(user: User, adapter?: StorageAdapter): Promise<void> {
+  const store = adapter ?? getDefaultAdapter();
+  await store.setItem(key(user.username), JSON.stringify(user));
 }
 
 /**
- * Retrieves a {@link User} by username.
+ * Retrieves a {@link User} by username via the active storage adapter.
  * Returns `null` if no record exists.
  * Missing optional fields (added after the initial release) are defaulted
  * so callers never receive `undefined` for `country`.
  */
-export async function getUser(username: string): Promise<User | null> {
-  const data = await AsyncStorage.getItem(key(username));
+export async function getUser(username: string, adapter?: StorageAdapter): Promise<User | null> {
+  const store = adapter ?? getDefaultAdapter();
+  const data = await store.getItem(key(username));
   if (!data) return null;
   const parsed = JSON.parse(data) as Partial<User>;
   // Spread defaults first so new fields are filled in for old records.
@@ -69,18 +75,45 @@ export async function getUser(username: string): Promise<User | null> {
  * Atomically increments `loginCount` for the given user and persists the change.
  * @returns The updated {@link User}, or `null` if the username is not found.
  */
-export async function incrementLoginCount(username: string): Promise<User | null> {
-  const user = await getUser(username);
+export async function incrementLoginCount(username: string, adapter?: StorageAdapter): Promise<User | null> {
+  const store = adapter ?? getDefaultAdapter();
+  const user = await getUser(username, store);
   if (!user) return null;
   const updated: User = { ...user, loginCount: user.loginCount + 1 };
-  await saveUser(updated);
+  await saveUser(updated, store);
   return updated;
 }
 
 /**
- * Removes a user record from AsyncStorage permanently.
+ * Removes a user record from the active backend permanently.
  * No-op if the record does not exist.
  */
-export async function deleteUser(username: string): Promise<void> {
-  await AsyncStorage.removeItem(key(username));
+export async function deleteUser(username: string, adapter?: StorageAdapter): Promise<void> {
+  const store = adapter ?? getDefaultAdapter();
+  await store.removeItem(key(username));
+}
+
+/**
+ * Returns a default adapter instance.
+ * In production this is called without an explicit adapter — the hook-based
+ * useStorage() provides the adapter via context.
+ * For non-hook contexts (module-level calls), this falls back to AsyncStorage.
+ */
+function getDefaultAdapter(): StorageAdapter {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  return require('./adapters/asyncStorageAdapter').default;
+}
+
+/**
+ * React hook that exposes userStorage functions bound to the active adapter.
+ * Components should use this instead of calling the module-level functions directly.
+ */
+export function useUserStorage() {
+  const { adapter } = useStorage();
+  return {
+    saveUser: (user: User) => saveUser(user, adapter),
+    getUser: (username: string) => getUser(username, adapter),
+    incrementLoginCount: (username: string) => incrementLoginCount(username, adapter),
+    deleteUser: (username: string) => deleteUser(username, adapter),
+  };
 }

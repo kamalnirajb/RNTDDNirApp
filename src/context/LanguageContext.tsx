@@ -6,8 +6,8 @@ import React, {
   useState,
 } from 'react';
 import { Alert, I18nManager } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { type LanguageCode, type TranslationMap, LANGUAGES, translations } from '../localization/index';
+import { useStorage } from '../storage/StorageContext';
 
 const STORAGE_KEY = 'language_preference';
 
@@ -26,18 +26,20 @@ const LanguageContext = createContext<LanguageContextValue>({
 });
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
+  const { adapter, ready } = useStorage();
   const [language, setLanguageState] = useState<LanguageCode>('en');
 
   useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY).then(saved => {
+    if (!ready) return;
+    adapter.getItem(STORAGE_KEY).then(saved => {
       if (saved && saved in translations) {
         setLanguageState(saved as LanguageCode);
       }
     });
-  }, []);
+  }, [ready, adapter]);
 
   const setLanguage = useCallback(async (code: LanguageCode) => {
-    await AsyncStorage.setItem(STORAGE_KEY, code);
+    await adapter.setItem(STORAGE_KEY, code);
     setLanguageState(code);
 
     const lang = LANGUAGES.find(l => l.code === code);
@@ -64,7 +66,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
         ],
       );
     }
-  }, []);
+  }, [adapter]);
 
   const lang = LANGUAGES.find(l => l.code === language);
   const isRTL = lang?.isRTL ?? false;

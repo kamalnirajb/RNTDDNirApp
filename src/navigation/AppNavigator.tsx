@@ -3,6 +3,7 @@ import { TouchableOpacity, Text, View, StyleSheet } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
+import StorageSelectionScreen from '../screens/StorageSelectionScreen';
 import LoginScreen from '../screens/LoginScreen';
 import RegisterScreen from '../screens/RegisterScreen';
 import HomeScreen from '../screens/HomeScreen';
@@ -18,6 +19,7 @@ import DeviceSecurityScreen from '../screens/security/DeviceSecurityScreen';
 import { useLanguage } from '../context/LanguageContext';
 
 export type RootStackParamList = {
+  StorageSelection: undefined;
   Login: undefined;
   Register: undefined;
   Home: { username: string };
@@ -58,6 +60,13 @@ export default function AppNavigator() {
           animation: 'slide_from_right',
           gestureEnabled: true,
         }}>
+
+        {/* ── Storage selection (first screen) ──────────────────────────────── */}
+        <Stack.Screen
+          name="StorageSelection"
+          component={StorageSelectionScreen}
+          options={{ animation: 'fade', gestureEnabled: false }}
+        />
 
         {/* ── Auth screens ──────────────────────────────────────────────── */}
         <Stack.Screen

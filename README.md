@@ -84,17 +84,29 @@ npx jest --coverage
 npx jest --watch
 ```
 
-### Current test suites (50 tests, 7 suites)
+### Current test suites (65+ tests, 10 suites)
 
 | Suite | File |
 |---|---|
-| App smoke test | `__tests__/App.test.tsx` |
-| Countries API | `__tests__/countriesApi.test.ts` |
-| Language context | `__tests__/LanguageContext.test.tsx` |
-| Login screen | `__tests__/LoginScreen.test.tsx` |
-| Profile screen | `__tests__/ProfileScreen.test.tsx` |
-| Register screen | `__tests__/RegisterScreen.test.tsx` |
-| User storage | `__tests__/userStorage.test.ts` |
+| App smoke test | `__tests__/App.component.test.tsx` |
+| Storage adapter | `__tests__/storageAdapter.unit.test.ts` |
+| Storage context | `__tests__/StorageContext.unit.test.tsx` |
+| Storage selection | `__tests__/StorageSelectionScreen.component.test.tsx` |
+| Countries API | `__tests__/countriesApi.integration.test.ts` |
+| Announcement API | `__tests__/announcementApi.integration.test.ts` |
+| Language context | `__tests__/LanguageContext.unit.test.tsx` |
+| Localization | `__tests__/localization.unit.test.ts` |
+| Login screen | `__tests__/LoginScreen.component.test.tsx` |
+| Profile screen | `__tests__/ProfileScreen.component.test.tsx` |
+| Register screen | `__tests__/RegisterScreen.component.test.tsx` |
+| Settings screen | `__tests__/SettingsScreen.component.test.tsx` |
+| Home screen | `__tests__/HomeScreen.component.test.tsx` |
+| User storage | `__tests__/userStorage.unit.test.ts` |
+| RTL utils | `__tests__/rtl.unit.test.ts` |
+| Calling codes | `__tests__/callingCodes.unit.test.ts` |
+| AsyncStorage mock | `__tests__/asyncStorage.mock.test.ts` |
+| useLanguage mock | `__tests__/useLanguage.mock.test.ts` |
+| useCountries hook | `__tests__/useCountries.integration.test.tsx` |
 
 ---
 
@@ -116,15 +128,24 @@ npx jest --watch
 
 ```
 src/
-├── api/           # REST API clients (countriesApi.ts)
+├── api/           # REST API clients (countriesApi.ts, announcementApi.ts)
 ├── context/       # React contexts (LanguageContext)
 ├── data/          # Static data (callingCodes.ts — 32 country dial codes)
 ├── hooks/         # Custom hooks (useCountries)
 ├── localization/  # Translation strings for 7 languages + LanguageCode types
 │   └── translations/  # en, hi, or, mr, ta, ur, ar
-├── navigation/    # AppNavigator (NativeStack, 5 screens)
-├── screens/       # LoginScreen, RegisterScreen, HomeScreen, SettingsScreen, ProfileScreen
-├── storage/       # userStorage.ts (AsyncStorage CRUD for User model)
+├── navigation/    # AppNavigator (NativeStack, 6 screens)
+├── screens/       # StorageSelectionScreen, LoginScreen, RegisterScreen,
+│                  # HomeScreen, SettingsScreen, ProfileScreen
+├── storage/       # StorageAdapter interface + 4 backend adapters
+│   ├── StorageAdapter.ts       # Unified interface
+│   ├── StorageContext.tsx       # React Context providing the active adapter
+│   ├── userStorage.ts          # User CRUD via the active adapter
+│   └── adapters/
+│       ├── asyncStorageAdapter.ts
+│       ├── mmkvAdapter.ts
+│       ├── googleDriveAdapter.ts
+│       └── localDatabaseAdapter.ts
 └── utils/         # rtl.ts (RTL layout helpers)
 ```
 
@@ -148,7 +169,20 @@ interface User {
 }
 ```
 
-Users are stored in AsyncStorage under the key `user_<username>`. Login count is incremented on each successful login.
+Users are stored in the active storage backend under the key `user_<username>`. Login count is incremented on each successful login.
+
+### Storage Backends
+
+The app supports four storage backends, selectable on first launch:
+
+| Backend | Speed | Encryption | Cloud Sync | Best For |
+|---|---|---|---|---|
+| **AsyncStorage** | Baseline | No | No | Simple local storage |
+| **MMKV** | ~30x faster | Yes (optional) | No | High-performance local |
+| **Google Drive** | Network-dependent | AES-256 | Yes | Cross-device sync |
+| **Local Database** | Fast | No | No | Structured queries |
+
+See [docs/GOOGLE_DRIVE_INTEGRATION.md](docs/GOOGLE_DRIVE_INTEGRATION.md) for Google Drive setup instructions.
 
 ### Localization
 
@@ -172,7 +206,8 @@ Supported languages and their locale codes:
 
 ```mermaid
 flowchart TD
-    A([App Start]) --> B[Login Screen]
+    A([App Start]) --> S[Storage Selection]
+    S -->|Select backend| B[Login Screen]
     B -->|Register link| C[Register Screen]
     C -->|Sign In link / back| B
     B -->|Login success\nnavigation.reset| D[Home Screen]

@@ -2,18 +2,20 @@
  * Tests for LanguageContext / LanguageProvider / useLanguage
  *
  * We import the REAL implementations (not the global mock) by using
- * jest.requireActual so these tests exercise real behaviour.
+ * jest.unmock so these tests exercise real behaviour.
  */
 import React from 'react';
 import { render, act, waitFor } from '@testing-library/react-native';
 import { Text } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// Unmock the context for this test file — we want the real implementation
+// Unmock the contexts for this test file — we want the real implementation
 jest.unmock('../src/context/LanguageContext');
+jest.unmock('../src/storage/StorageContext');
 
 // Re-import after unmocking
 import { LanguageProvider, useLanguage } from '../src/context/LanguageContext';
+import { StorageProvider } from '../src/storage/StorageContext';
 import { translations } from '../src/localization/index';
 
 // Helper component that renders the current language + a translated string
@@ -38,7 +40,13 @@ function LangSetter({ code }: { code: string }) {
 }
 
 const renderWithProvider = (ui: React.ReactElement) =>
-  render(<LanguageProvider>{ui}</LanguageProvider>);
+  render(
+    <StorageProvider>
+      <LanguageProvider>
+        {ui}
+      </LanguageProvider>
+    </StorageProvider>,
+  );
 
 beforeEach(async () => {
   jest.clearAllMocks();
@@ -69,7 +77,7 @@ describe('LanguageContext', () => {
     expect(getByTestId('title').props.children).toBe(translations.hi.login.title);
   });
 
-  it('persists language to AsyncStorage when setLanguage is called', async () => {
+  it('persists language to storage adapter when setLanguage is called', async () => {
     renderWithProvider(<LangSetter code="ta" />);
     await waitFor(async () => {
       const stored = await AsyncStorage.getItem('language_preference');

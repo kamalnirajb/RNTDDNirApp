@@ -10,6 +10,11 @@ describe('Home screen', () => {
   });
 
   it('should navigate to Home after successful login', async () => {
+    // Select storage
+    await element(by.id('storage-option-async-storage')).tap();
+    await element(by.id('continue-button')).tap();
+
+    // Register
     await element(by.id('register-link')).tap();
     await element(by.id('register-name-input')).replaceText('Test User');
     await element(by.id('register-username-input')).replaceText('e2euser');
@@ -26,6 +31,7 @@ describe('Home screen', () => {
     await element(by.id('register-button')).tap();
     await expect(element(by.text('Account created! Please sign in.'))).toBeVisible();
 
+    // Login
     await element(by.id('sign-in-link')).tap();
     await element(by.id('username-input')).replaceText('e2euser');
     await element(by.id('password-input')).replaceText('pass123');
@@ -34,6 +40,11 @@ describe('Home screen', () => {
   });
 
   it('should display user info on home screen', async () => {
+    // Select storage
+    await element(by.id('storage-option-async-storage')).tap();
+    await element(by.id('continue-button')).tap();
+
+    // Register
     await element(by.id('register-link')).tap();
     await element(by.id('register-name-input')).replaceText('Test User');
     await element(by.id('register-username-input')).replaceText('e2euser2');
@@ -50,11 +61,13 @@ describe('Home screen', () => {
     await element(by.id('register-button')).tap();
     await expect(element(by.text('Account created! Please sign in.'))).toBeVisible();
 
+    // Login
     await element(by.id('sign-in-link')).tap();
     await element(by.id('username-input')).replaceText('e2euser2');
     await element(by.id('password-input')).replaceText('pass123');
     await element(by.id('sign-in-button')).tap();
 
+    // Verify
     await expect(element(by.id('home-screen'))).toBeVisible();
     await expect(element(by.text('Welcome back,'))).toBeVisible();
     await expect(element(by.text('Test User'))).toBeVisible();
