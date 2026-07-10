@@ -8,8 +8,6 @@ import {
   ScrollView,
   ActivityIndicator,
   FlatList,
-  KeyboardAvoidingView,
-  Platform,
 } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
@@ -103,14 +101,12 @@ export default function RegisterScreen({ navigation }: Props) {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+    <View style={styles.screen}>
       <ScrollView
         testID="register-screen"
         contentContainerStyle={styles.container}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        keyboardDismissMode="interactive"
         nestedScrollEnabled>
         <View style={styles.header}>
           <Text style={[styles.title, textAlignStyle(isRTL)]}>{t.register.title}</Text>
@@ -164,6 +160,7 @@ export default function RegisterScreen({ navigation }: Props) {
             value={password}
             onChangeText={setPassword}
             secureTextEntry
+            textContentType="none"
           />
 
           <Text style={styles.label}>{t.register.confirmPasswordLabel}</Text>
@@ -175,6 +172,7 @@ export default function RegisterScreen({ navigation }: Props) {
             value={confirm}
             onChangeText={setConfirm}
             secureTextEntry
+            textContentType="none"
           />
 
           {/* Country autocomplete */}
@@ -232,6 +230,7 @@ export default function RegisterScreen({ navigation }: Props) {
           </TouchableOpacity>
 
           <TouchableOpacity
+            testID="sign-in-link"
             style={styles.linkContainer}
             onPress={() => navigation.goBack()}>
             <Text style={styles.linkText}>
@@ -241,13 +240,13 @@ export default function RegisterScreen({ navigation }: Props) {
           </TouchableOpacity>
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1, backgroundColor: '#F9FAFB' },
-  container: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 40, paddingBottom: 24 },
+  screen: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { paddingHorizontal: 24, paddingTop: 40, paddingBottom: 24 },
   header: { marginBottom: 40, alignItems: 'center' },
   title: { fontSize: 32, fontWeight: '700', color: '#111827', marginBottom: 8 },
   subtitle: { fontSize: 16, color: '#6B7280' },

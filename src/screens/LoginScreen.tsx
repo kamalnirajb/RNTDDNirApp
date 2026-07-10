@@ -5,8 +5,6 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
   ScrollView,
   ActivityIndicator,
 } from 'react-native';
@@ -49,10 +47,12 @@ export default function LoginScreen({ navigation }: Props) {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <ScrollView testID="login-screen" contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+    <View style={styles.screen}>
+      <ScrollView
+        testID="login-screen"
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive">
         <View style={styles.header}>
           <Text style={[styles.title, textAlignStyle(isRTL)]}>{t.login.title}</Text>
           <Text style={[styles.subtitle, textAlignStyle(isRTL)]}>{t.login.subtitle}</Text>
@@ -83,6 +83,7 @@ export default function LoginScreen({ navigation }: Props) {
             onChangeText={setPassword}
             secureTextEntry
             autoComplete="off"
+            textContentType="none"
           />
 
           <TouchableOpacity
@@ -108,13 +109,13 @@ export default function LoginScreen({ navigation }: Props) {
           </TouchableOpacity>
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1, backgroundColor: '#F9FAFB' },
-  container: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 80, paddingBottom: 24 },
+  screen: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { paddingHorizontal: 24, paddingTop: 80, paddingBottom: 24 },
   header: { marginBottom: 40, alignItems: 'center' },
   title: { fontSize: 32, fontWeight: '700', color: '#111827', marginBottom: 8 },
   subtitle: { fontSize: 16, color: '#6B7280' },

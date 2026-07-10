@@ -6,7 +6,7 @@ describe('Login flow', () => {
   });
 
   beforeEach(async () => {
-    await device.reloadReactNative();
+    await device.launchApp({ newInstance: true });
   });
 
   it('should show the login screen on launch', async () => {
@@ -23,24 +23,24 @@ describe('Login flow', () => {
   });
 
   it('should show error for invalid credentials', async () => {
-    await element(by.id('username-input')).typeText('nonexistent');
-    await element(by.id('password-input')).typeText('wrong');
-    await element(by.id('login-screen')).scrollTo('bottom');
+    await element(by.id('username-input')).replaceText('nonexistent');
+    await element(by.id('password-input')).replaceText('wrong');
     await element(by.id('sign-in-button')).tap();
     await expect(element(by.text('Invalid username or password.'))).toBeVisible();
   });
 
   it('should navigate to Register screen', async () => {
-    await new Promise(r => setTimeout(r, 3000));
-    await element(by.text('Sign Up')).tap();
+    await new Promise(r => setTimeout(r, 500));
+    await element(by.id('register-link')).tap();
     await expect(element(by.id('register-screen'))).toBeVisible();
   });
 
   it('should navigate back to Login from Register', async () => {
-    await new Promise(r => setTimeout(r, 3000));
-    await element(by.text('Sign Up')).tap();
+    await new Promise(r => setTimeout(r, 500));
+    await element(by.id('register-link')).tap();
     await expect(element(by.id('register-screen'))).toBeVisible();
-    await element(by.text('Sign In')).tap();
+    await element(by.id('register-screen')).scrollTo('bottom');
+    await element(by.id('sign-in-link')).tap();
     await expect(element(by.id('login-screen'))).toBeVisible();
   });
 });

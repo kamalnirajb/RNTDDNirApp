@@ -6,7 +6,7 @@ describe('Registration flow', () => {
   });
 
   beforeEach(async () => {
-    await device.reloadReactNative();
+    await device.launchApp({ newInstance: true });
   });
 
   it('should navigate to Register screen from Login', async () => {
@@ -22,39 +22,36 @@ describe('Registration flow', () => {
 
   it('should show error for invalid email', async () => {
     await element(by.id('register-link')).tap();
-    await element(by.id('register-name-input')).typeText('Test User');
-    await element(by.id('register-username-input')).typeText('testuser');
-    await element(by.id('register-email-input')).typeText('not-an-email');
-    await element(by.id('register-password-input')).typeText('pass123');
-    await element(by.id('register-screen')).scrollTo('bottom');
-    await element(by.id('register-confirm-input')).typeText('pass123');
-    await element(by.id('register-screen')).scrollTo('bottom');
+    await element(by.id('register-name-input')).replaceText('Test User');
+    await element(by.id('register-username-input')).replaceText('testuser');
+    await element(by.id('register-email-input')).replaceText('not-an-email');
+    await element(by.id('register-password-input')).replaceText('pass123');
+    await element(by.id('register-name-input')).tap();
+    await element(by.id('register-confirm-input')).replaceText('pass123');
     await element(by.id('register-button')).tap();
     await expect(element(by.text('Please enter a valid email address.'))).toBeVisible();
   });
 
   it('should show error for password too short', async () => {
     await element(by.id('register-link')).tap();
-    await element(by.id('register-name-input')).typeText('Test User');
-    await element(by.id('register-username-input')).typeText('testuser');
-    await element(by.id('register-email-input')).typeText('test@example.com');
-    await element(by.id('register-password-input')).typeText('ab');
-    await element(by.id('register-screen')).scrollTo('bottom');
-    await element(by.id('register-confirm-input')).typeText('ab');
-    await element(by.id('register-screen')).scrollTo('bottom');
+    await element(by.id('register-name-input')).replaceText('Test User');
+    await element(by.id('register-username-input')).replaceText('testuser');
+    await element(by.id('register-email-input')).replaceText('test@example.com');
+    await element(by.id('register-password-input')).replaceText('ab');
+    await element(by.id('register-name-input')).tap();
+    await element(by.id('register-confirm-input')).replaceText('ab');
     await element(by.id('register-button')).tap();
     await expect(element(by.text('Password must be at least 6 characters.'))).toBeVisible();
   });
 
   it('should show error when passwords do not match', async () => {
     await element(by.id('register-link')).tap();
-    await element(by.id('register-name-input')).typeText('Test User');
-    await element(by.id('register-username-input')).typeText('testuser');
-    await element(by.id('register-email-input')).typeText('test@example.com');
-    await element(by.id('register-password-input')).typeText('pass123');
-    await element(by.id('register-screen')).scrollTo('bottom');
-    await element(by.id('register-confirm-input')).typeText('different');
-    await element(by.id('register-screen')).scrollTo('bottom');
+    await element(by.id('register-name-input')).replaceText('Test User');
+    await element(by.id('register-username-input')).replaceText('testuser');
+    await element(by.id('register-email-input')).replaceText('test@example.com');
+    await element(by.id('register-password-input')).replaceText('pass123');
+    await element(by.id('register-name-input')).tap();
+    await element(by.id('register-confirm-input')).replaceText('different');
     await new Promise(r => setTimeout(r, 2000));
     await element(by.id('register-button')).tap();
     await expect(element(by.text('Passwords do not match.'))).toBeVisible();
