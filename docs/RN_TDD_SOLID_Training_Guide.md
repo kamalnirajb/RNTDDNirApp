@@ -117,7 +117,7 @@ flowchart TD
     style D fill:#DC2626,color:#fff
 ```
 
-We will apply each principle as we build each layer of the app. Here is the quick summary before the deep dive:
+We will apply each principle as we build each layer of the app. Below is a quick summary followed by a **real code snippet** from this project for each principle.
 
 | Principle | In React Native it means |
 |---|---|
@@ -126,6 +126,477 @@ We will apply each principle as we build each layer of the app. Here is the quic
 | **L** | Any screen component can receive standard navigation props and work correctly |
 | **I** | `LoginScreen` only gets `navigation` — not unused props like `theme` or `adminLevel` |
 | **D** | `RegisterScreen` uses `useCountries()` hook — it doesn't care if data comes from REST, GraphQL, or cache |
+
+---
+
+### S — Single Responsibility Principle
+
+> **"A module should have one, and only one, reason to change."**
+
+**`src/storage/userStorage.ts`** — the entire file has exactly one job: persist and retrieve user data via AsyncStorage. It makes no HTTP calls, renders no UI, and handles no navigation.
+
+```ts
+// src/storage/userStorage.ts  (entire file is 86 lines — one responsibility)
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+export interface User {
+  username: string;
+  name: string;
+  email: string;
+  password: string;
+  loginCount: number;
+  country: string;
+  profileImage?: string;
+  phoneCode?: string;
+  phone?: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  addressLine3?: string;
+  pincode?: string;
+}
+
+// One private helper — derives the storage key from username
+const key = (username: string) => `user_${username.toLowerCase()}`;
+
+// One function — one job: save a user
+export async function saveUser(user: User): Promise<void> {
+  await AsyncStorage.setItem(key(user.username), JSON.stringify(user));
+}
+
+// One function — one job: read a user
+export async function getUser(username: string): Promise<User | null> {
+  const data = await AsyncStorage.getItem(key(username));
+  if (!data) return null;
+  const parsed = JSON.parse(data) as Partial<User>;
+  return { country: '', ...parsed } as User;
+}
+
+// One function — one job: increment login count
+export async function incrementLoginCount(username: string): Promise<User | null> {
+  const user = await getUser(username);
+  if (!user) return null;
+  const updated: User = { ...user, loginCount: user.loginCount + 1 };
+  await saveUser(updated);
+  return updated;
+}
+
+// One function — one job: delete a user
+export async function deleteUser(username: string): Promise<void> {
+  await AsyncStorage.removeItem(key(username));
+}
+```
+
+**Why this is SRP:** If AsyncStorage is replaced by SQLite tomorrow, only this one file changes. Zero other files in the project are affected because every other module that needs user data calls these functions — it never touches AsyncStorage directly.
+
+Similarly, **`src/utils/rtl.ts`** is another SRP example — it contains exactly two pure functions that compute RTL-aware styles, with no side effects:
+
+```ts
+// src/utils/rtl.ts — one file, one job: RTL style helpers
+
+export const rtlStyle = (isRTL: boolean) =>
+  ({
+    flexDirection: isRTL ? 'row-reverse' : 'row',
+    writingDirection: isRTL ? 'rtl' : 'ltr',
+  } as const);
+
+export const textAlignStyle = (isRTL: boolean) =>
+  ({
+    textAlign: isRTL ? 'right' : 'left',
+  } as const);
+```
+
+---
+
+### O — Open/Closed Principle
+
+> **"Software entities should be open for extension, but closed for modification."**
+
+The localization system demonstrates OCP perfectly. Each translation file is a new **extension** — you create `hi.ts`, `ar.ts`, etc. — but you never modify existing translation files or consumer code.
+
+**`src/localization/translations/en.ts`** — the contract is the `TranslationMap` type:
+
+```ts
+// src/localization/translations/en.ts
+
+import type { TranslationMap } from '../index';
+
+const en: TranslationMap = {
+  common: {
+    cancel: 'Cancel',
+    ok: 'OK',
+    error: 'Error',
+    save: 'Save',
+    somethingWentWrong: 'Something went wrong. Please try again.',
+    pleaseFillAllFields: 'Please fill in all fields.',
+  },
+  login: {
+    title: 'Welcome Back',
+    subtitle: 'Sign in to your account',
+    signInButton: 'Sign In',
+    errorInvalidCredentials: 'Invalid username or password.',
+    registerPrompt: "Don't have an account?",
+    registerLink: 'Register',
+  },
+  // ... other sections
+};
+
+export default en;
+```
+
+**`src/localization/translations/hi.ts`** — a new file, conforming to the same `TranslationMap` type:
+
+```ts
+// src/localization/translations/hi.ts — NEW file, nothing else touched
+
+import type { TranslationMap } from '../index';
+
+const hi: TranslationMap = {
+  common: {
+    cancel: 'रद्द करें',
+    ok: 'ठीक है',
+    error: 'त्रुटि',
+    save: 'सहेजें',
+    somethingWentWrong: 'कुछ गलत हो गया। कृपया पुनः प्रयास करें।',
+    pleaseFillAllFields: 'कृपया सभी फ़ील्ड भरें।',
+  },
+  login: {
+    title: 'वापस स्वागत है',
+    subtitle: 'अपने खाते में साइन इन करें',
+    signInButton: 'साइन इन करें',
+    errorInvalidCredentials: 'अमान्य उपयोगक्ता नाम या पासवर्ड।',
+    registerPrompt: 'खाता नहीं है?',
+    registerLink: 'पंजीकरण करें',
+  },
+  // ... other sections
+};
+
+export default hi;
+```
+
+**`src/localization/index.ts`** — the registry that wires them together:
+
+```ts
+// src/localization/index.ts — registering a new language is an extension, not a modification
+
+import en from './translations/en';
+import hi from './translations/hi';
+import or from './translations/or';
+import mr from './translations/mr';
+import ta from './translations/ta';
+import ur from './translations/ur';
+import ar from './translations/ar';
+
+export type LanguageCode = 'en' | 'hi' | 'or' | 'mr' | 'ta' | 'ur' | 'ar';
+
+export type TranslationMap = {
+  common: { cancel: string; ok: string; /* ... */ };
+  auth: { usernameLabel: string; /* ... */ };
+  login: { title: string; signInButton: string; /* ... */ };
+  register: { title: string; /* ... */ };
+  home: { welcomeBack: string; /* ... */ };
+  settings: { logoutButton: string; /* ... */ };
+  profile: { photoHint: string; /* ... */ };
+  navigation: { homeTitle: string; /* ... */ };
+};
+
+export const translations: Record<LanguageCode, TranslationMap> = {
+  en, hi, or, mr, ta, ur, ar,
+};
+```
+
+**Why this is OCP:** To add German (`de`), you create `de.ts` conforming to `TranslationMap`, add it to the imports and `translations` record, and add `'de'` to the `LanguageCode` union. **No screen, hook, or component ever changes** — they all consume `t` from `useLanguage()` and the type system guarantees structural compatibility.
+
+---
+
+### L — Liskov Substitution Principle
+
+> **"Objects of a subtype must be substitutable for objects of their supertype without altering the correctness of the program."**
+
+The navigation type system enforces LSP. Every screen receives typed `navigation` and `route` props via `NativeStackScreenProps<RootStackParamList, RouteName>`. Any screen can be placed anywhere in the navigator and continues to work correctly — as long as it honours the navigation contract.
+
+**`src/navigation/AppNavigator.tsx`** — the typed route param list is the contract:
+
+```ts
+// src/navigation/AppNavigator.tsx — the contract that enforces LSP
+
+export type RootStackParamList = {
+  Login: undefined;                    // no params required
+  Register: undefined;                 // no params required
+  Home: { username: string };          // requires username
+  Settings: { username: string };      // requires username
+  Profile: { username: string };       // requires username
+  SecurityMenu: undefined;
+  SecureStorageDemo: undefined;
+  BiometricDemo: undefined;
+  InputSanitizationDemo: undefined;
+  EncryptionDemo: undefined;
+  SSLPinningDemo: undefined;
+  DeviceSecurityDemo: undefined;
+};
+```
+
+**How screens use it — each one is substitutable:**
+
+```ts
+// LoginScreen receives navigation + route for 'Login' — no params
+type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
+export default function LoginScreen({ navigation }: Props) {
+  // ...
+  navigation.reset({
+    index: 0,
+    routes: [{ name: 'Home', params: { username: updated!.username } }],
+  });
+}
+
+// HomeScreen receives navigation + route for 'Home' — has username param
+type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
+export default function HomeScreen({ navigation, route }: Props) {
+  const { username } = route.params;  // typed correctly
+  navigation.navigate('Profile', { username });
+}
+```
+
+**Why this is LSP:** TypeScript enforces the contract at compile time. You cannot navigate to `'Home'` without providing `username`. Any screen placed in the stack that honours this contract works correctly — `LoginScreen` can be swapped with `HomeScreen` in the navigator and the navigation system doesn't break. The mock navigator in tests proves substitutability:
+
+```ts
+// Tests use a mock navigator that honours the same contract
+const navigation: any = {
+  navigate: jest.fn(),   // same API as real navigation
+  reset: jest.fn(),      // same API as real navigation
+  goBack: jest.fn(),     // same API as real navigation
+};
+// LoginScreen works identically with this mock — it is substitutable
+```
+
+---
+
+### I — Interface Segregation Principle
+
+> **"A client should not be forced to depend on methods it does not use."**
+
+Each hook and API module exports surgically narrow interfaces — consumers get only the fields they need.
+
+**`src/hooks/useCountries.ts`** — the `UseCountriesResult` interface has exactly 3 fields:
+
+```ts
+// src/hooks/useCountries.ts — the interface that consumers depend on
+
+export interface UseCountriesResult {
+  countries: Country[];   // sorted list of countries
+  loading: boolean;        // true while the network request is in flight
+  error: string | null;    // human-readable error, or null
+}
+
+export function useCountries(): UseCountriesResult {
+  const [countries, setCountries] = useState<Country[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+
+    fetchCountries()
+      .then(data => { if (!cancelled) setCountries(data); })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setCountries(FALLBACK_COUNTRIES);
+          setError(err instanceof Error ? err.message : 'Failed to load countries');
+        }
+      })
+      .finally(() => { if (!cancelled) setLoading(false); });
+
+    return () => { cancelled = true; };
+  }, []);
+
+  return { countries, loading, error };
+}
+```
+
+**`src/api/countriesApi.ts`** — the exported `Country` interface exposes only 2 fields, hiding the raw API shape:
+
+```ts
+// src/api/countriesApi.ts — narrow public interface, raw shape kept private
+
+// Private: the raw API shape — never exported
+interface RestCountry {
+  name: { common: string };
+  cca2: string;
+}
+
+// Public: only the fields consumers actually use
+export interface Country {
+  name: string;   // "Australia"
+  code: string;   // "AU"
+}
+
+export async function fetchCountries(): Promise<Country[]> {
+  // ... fetches REST Countries API, maps to Country[], sorts alphabetically
+  const data: RestCountry[] = await response.json();
+  return data
+    .map(item => ({ name: item.name.common, code: item.cca2 }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+```
+
+**`src/api/announcementApi.ts`** — another narrow interface:
+
+```ts
+// src/api/announcementApi.ts — only 2 fields, nothing the caller doesn't need
+
+export interface AnnouncementResponse {
+  showAlert: boolean;   // should the caller show a modal?
+  message: string;      // the message to display
+}
+```
+
+**Why this is ISP:** `RegisterScreen` destructures only what it needs: `const { countries, loading } = useCountries()`. It never sees HTTP internals, caching logic, or retry strategies. The raw `RestCountry` shape is private to `countriesApi.ts` — no consumer is forced to depend on fields it doesn't use.
+
+---
+
+### D — Dependency Inversion Principle
+
+> **"High-level modules should not depend on low-level modules. Both should depend on abstractions."**
+
+Two concrete examples from this project:
+
+#### 1. Screens depend on hooks, not on fetch
+
+**`src/screens/RegisterScreen.tsx`** (excerpt) — depends on the `useCountries()` abstraction:
+
+```ts
+// src/screens/RegisterScreen.tsx — depends on abstraction, not concrete API
+
+import { useCountries } from '../hooks/useCountries';  // ← abstraction
+
+export default function RegisterScreen({ navigation }: Props) {
+  const { countries, loading: countriesLoading } = useCountries();
+  // RegisterScreen doesn't know or care:
+  //   - whether data comes from REST, GraphQL, or local JSON
+  //   - what the API URL is
+  //   - how errors are handled at the network level
+  //   - what the raw response shape looks like
+}
+```
+
+If you switch from REST Countries API to a local JSON file, you only change `countriesApi.ts`. `RegisterScreen` never changes.
+
+#### 2. Screens depend on context, not on concrete translations
+
+**`src/context/LanguageContext.tsx`** — the abstraction layer:
+
+```ts
+// src/context/LanguageContext.tsx — provides the abstraction
+
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { type LanguageCode, type TranslationMap, LANGUAGES, translations } from '../localization/index';
+
+type LanguageContextValue = {
+  language: LanguageCode;
+  t: TranslationMap;
+  isRTL: boolean;
+  setLanguage: (code: LanguageCode) => Promise<void>;
+};
+
+const LanguageContext = createContext<LanguageContextValue>({
+  language: 'en',
+  t: translations.en,
+  isRTL: false,
+  setLanguage: async () => {},
+});
+
+export function LanguageProvider({ children }: { children: React.ReactNode }) {
+  const [language, setLanguageState] = useState<LanguageCode>('en');
+
+  useEffect(() => {
+    AsyncStorage.getItem('language_preference').then(saved => {
+      if (saved && saved in translations) {
+        setLanguageState(saved as LanguageCode);
+      }
+    });
+  }, []);
+
+  const setLanguage = useCallback(async (code: LanguageCode) => {
+    await AsyncStorage.setItem('language_preference', code);
+    setLanguageState(code);
+    // ... RTL handling
+  }, []);
+
+  return (
+    <LanguageContext.Provider value={{ language, t: translations[language], isRTL, setLanguage }}>
+      {children}
+    </LanguageContext.Provider>
+  );
+}
+
+export function useLanguage(): LanguageContextValue {
+  return useContext(LanguageContext);
+}
+```
+
+**How screens consume it — the dependency chain:**
+
+```tsx
+// src/screens/LoginScreen.tsx — depends on useLanguage(), never on en.ts or hi.ts directly
+
+import { useLanguage } from '../context/LanguageContext';
+
+export default function LoginScreen({ navigation }: Props) {
+  const { t } = useLanguage();   // ← depends on abstraction
+
+  // t.login.title might be:
+  //   English: "Welcome Back"
+  //   Hindi:   "वापस स्वागत है"
+  //   Arabic:  "مرحباً بعودتك"
+  // The screen doesn't know or care which one it is.
+
+  return <Text>{t.login.title}</Text>;
+}
+```
+
+**How the app wires it — composition through abstractions:**
+
+```tsx
+// App.tsx — high-level composition depends on abstractions, not concrete screens
+
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import AppNavigator from './src/navigation/AppNavigator';
+import { LanguageProvider } from './src/context/LanguageContext';
+
+export default function App() {
+  return (
+    <SafeAreaProvider>          {/* abstraction: safe area insets */}
+      <LanguageProvider>        {/* abstraction: language + translations */}
+        <AppNavigator />        {/* abstraction: navigation container */}
+      </LanguageProvider>
+    </SafeAreaProvider>
+  );
+}
+```
+
+**Why this is DIP:** `LoginScreen` calls `useLanguage()` — it doesn't import `en.ts` or `hi.ts` directly. The storage mechanism for language preference could switch from AsyncStorage to Keychain without any consumer change. The RTL implementation could change without touching screens. In tests, a mock context value replaces the real provider in 5 lines — zero network setup needed.
+
+---
+
+### SOLID in this project — at a glance
+
+| Principle | File | What it does |
+|---|---|---|
+| **S** | `src/storage/userStorage.ts` | One module = one job (user persistence via AsyncStorage) |
+| **S** | `src/utils/rtl.ts` | One file = one job (pure RTL style helpers) |
+| **S** | `src/api/announcementApi.ts` | One file = one job (fetch announcements) |
+| **O** | `src/localization/translations/*.ts` | Add new language by adding a file — no consumer changes |
+| **O** | `src/navigation/AppNavigator.tsx` | Add new screen via data-driven `<Stack.Screen>` registration |
+| **L** | `src/navigation/AppNavigator.tsx` | Any screen in any stack position works — typed contract enforced by TS |
+| **I** | `src/hooks/useCountries.ts` | `UseCountriesResult`: 3 fields, nothing leaked about HTTP internals |
+| **I** | `src/api/countriesApi.ts` | `Country`: only `{ name, code }` exported; raw `RestCountry` kept private |
+| **I** | `src/api/announcementApi.ts` | `AnnouncementResponse`: only `{ showAlert, message }` |
+| **D** | `src/context/LanguageContext.tsx` | Screens depend on `useLanguage()` abstraction, not concrete translations |
+| **D** | `src/hooks/useCountries.ts` | Hook depends on `fetchCountries` abstraction, not HTTP details |
+| **D** | `App.tsx` | Composition through abstractions, not concrete implementations |
 
 ---
 
